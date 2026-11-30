@@ -40,6 +40,7 @@ import styles from "./clinical-form.module.css";
 import c3styles from "./c3-coverage.module.css";
 import { evaluateC3Coverage } from "@/lib/c3/coverage";
 import { pendingItems, weeksFromDum } from "@/lib/clinical-pendencies";
+import { expandVaccineRecords, vaccineKey, vaccineDoseLabel, vaccineChanges, seriesCodes, seriesProgress } from "@/lib/vaccine-records";
 import { workspaceToday } from "@/lib/workspace-date";
 import { PatientTimeline } from "./patient-timeline";
 import quickStyles from "./quick-actions.module.css";
@@ -201,48 +202,8 @@ function normalizeRecord(
       })),
   ];
 
-  const currentVaccineMap = new Map(
-    (base.vacinas ?? []).map((item) => [item.codigo, item])
-  );
-
-  const configuredVaccines: VaccineItem[] =
-    data.vaccineConfigs.map((config) => {
-      const existing = currentVaccineMap.get(config.codigo);
-
-      return {
-        id: existing?.id,
-        codigo: config.codigo,
-        nome: config.nome,
-        status: existing?.status ?? "nao_informado",
-        dose:
-          existing?.dose ??
-          (config.codigo === "dtpa" ||
-          config.codigo === "vvsr"
-            ? "dose_gestacao_atual"
-            : "conforme_historico"),
-        dataAplicacao: dateValue(existing?.dataAplicacao),
-        lote: existing?.lote ?? "",
-        unidadeAplicadora:
-          existing?.unidadeAplicadora ?? "",
-        observacao: existing?.observacao ?? "",
-        origem: existing?.origem,
-      };
-    });
-
-  const knownVaccineCodes = new Set(
-    configuredVaccines.map((item) => item.codigo)
-  );
-
-  base.vacinas = [
-    ...configuredVaccines,
-    ...(base.vacinas ?? []).filter(
-      (item) => !knownVaccineCodes.has(item.codigo)
-    ),
-  ].map((item) => ({
-    ...item,
-    dataAplicacao: dateValue(item.dataAplicacao),
-  }));
-
+  base.vacinas = expandVaccineRecords(data.vaccineConfigs, base.vacinas ?? []);
+  
   base.alta.data = dateValue(base.alta.data);
 
   return base;
@@ -424,17 +385,20 @@ export function ClinicalForm({
   data,
   initialTab = "identificacao",
   openPendencies = false,
+  returnToProfile = false,
   onDemoSave,
 }: {
   data: ClinicalPageData;
   initialTab?: TabId;
   openPendencies?: boolean;
+  returnToProfile?: boolean;
   onDemoSave?: (record: ClinicalRecord) => void;
 }) {
   const router = useRouter();
   const [record, setRecord] = useState<ClinicalRecord>(
     () => normalizeRecord(data)
   );
+  const originalVaccines = useRef(record.vacinas);
   const c3Coverage = useMemo(() => evaluateC3Coverage(record), [record]);
   const [activeTab, setActiveTab] =
     useState<TabId>(initialTab);
@@ -584,13 +548,13 @@ export function ClinicalForm({
   }
 
   function updateVaccine(
-    codigo: string,
+    key: string,
     patch: Partial<VaccineItem>
   ) {
     setRecord((current) => ({
       ...current,
       vacinas: current.vacinas.map((item) =>
-        item.codigo === codigo
+        vaccineKey(item) === key
           ? { ...item, ...patch }
           : item
       ),
@@ -699,6 +663,7 @@ export function ClinicalForm({
           },
           body: JSON.stringify({
             ...record,
+            vacinas: vaccineChanges(originalVaccines.current, record.vacinas),
             gestacao: {
               ...record.gestacao,
               igSemanas: currentWeeks,
@@ -732,7 +697,7 @@ export function ClinicalForm({
       });
 
       setTimeout(() => {
-        router.push("/dashboard/gestantes");
+        router.push(returnToProfile && record.id ? `/dashboard/perfil-gestante?gestante=${encodeURIComponent(record.id)}&aba=${activeTab}` : "/dashboard/gestantes");
         router.refresh();
       }, 650);
     } catch (error) {
@@ -2169,7 +2134,9 @@ export function ClinicalForm({
             </div>
 
             <div className={styles.vaccineList}>
-              {record.vacinas.map((item) => {
+              <p>Hepatite B e dT: registre cada aplicação separadamente. Uma dose histórica sem identificação não confirma um esquema completo. A dTpa desta gestação permanece em registro próprio; a integração clínica das doses requer conferência do cartão.</p>
+              {["hepatite_b","dt"].map(codigo => { const p = seriesProgress(record.vacinas,codigo); return <div key={codigo} className={styles.contextBar}><strong>{codigo==="hepatite_b"?"Hepatite B":"dT (dupla adulto)"}: {p.realizadas}/3 registros individuais realizados</strong><small>{p.legado ? "Há histórico anterior para conferir. " : ""}Não equivale à validação clínica do esquema.</small></div>; })}
+              {record.vacinas.map((item,index) => {
                 const config = data.vaccineConfigs.find(
                   (candidate) =>
                     candidate.codigo === item.codigo
@@ -2178,8 +2145,8 @@ export function ClinicalForm({
                 return (
                   <details
                     className={styles.examItem}
-                    key={item.codigo}
-                    id={`pend-vacina-${item.codigo}`}
+                    key={vaccineKey(item)}
+                    id={record.vacinas.findIndex(v=>v.codigo===item.codigo)===index ? `pend-vacina-${item.codigo}` : undefined}
                   >
                     <summary>
                       <span
@@ -2190,7 +2157,7 @@ export function ClinicalForm({
                         }`}
                       />
                       <div>
-                        <strong>{item.nome}</strong>
+                        <strong>{item.nome} · {vaccineDoseLabel(item.dose)}</strong>
                         <small>
                           {config?.semanaInicio
                             ? `A partir da ${config.semanaInicio}ª semana`
@@ -2216,7 +2183,7 @@ export function ClinicalForm({
                         <select
                           value={item.status}
                           onChange={(event) =>
-                            updateVaccine(item.codigo, {
+                            updateVaccine(vaccineKey(item), {
                               status: event.target
                                 .value as VaccineItem["status"],
                             })
@@ -2236,23 +2203,16 @@ export function ClinicalForm({
                       </Field>
 
                       <Field label="Dose">
-                        <input
-                          type="text"
-                          value={item.dose}
-                          onChange={(event) =>
-                            updateVaccine(item.codigo, {
-                              dose: event.target.value,
-                            })
-                          }
-                        />
+                        <input type="text" value={vaccineDoseLabel(item.dose)} readOnly aria-label="Identificador da dose (preservado)" />
                       </Field>
+                      {seriesCodes.has(item.codigo) && <small>O identificador da dose é fixo para impedir sobrescrita ou duplicação. Confira o registro anterior antes de registrar outra dose.</small>}
 
                       <Field label="Data da aplicação">
                         <input
                           type="date"
                           value={item.dataAplicacao}
                           onChange={(event) =>
-                            updateVaccine(item.codigo, {
+                            updateVaccine(vaccineKey(item), {
                               dataAplicacao:
                                 event.target.value,
                             })
@@ -2265,7 +2225,7 @@ export function ClinicalForm({
                           type="text"
                           value={item.lote}
                           onChange={(event) =>
-                            updateVaccine(item.codigo, {
+                            updateVaccine(vaccineKey(item), {
                               lote: event.target.value,
                             })
                           }
@@ -2277,7 +2237,7 @@ export function ClinicalForm({
                           type="text"
                           value={item.unidadeAplicadora}
                           onChange={(event) =>
-                            updateVaccine(item.codigo, {
+                            updateVaccine(vaccineKey(item), {
                               unidadeAplicadora:
                                 event.target.value,
                             })
@@ -2290,7 +2250,7 @@ export function ClinicalForm({
                           type="text"
                           value={item.observacao}
                           onChange={(event) =>
-                            updateVaccine(item.codigo, {
+                            updateVaccine(vaccineKey(item), {
                               observacao:
                                 event.target.value,
                             })
@@ -2476,10 +2436,10 @@ export function ClinicalForm({
 
       <footer className={styles.actionBar}>
         <Link
-          href="/dashboard/gestantes"
+          href={returnToProfile && record.id ? `/dashboard/perfil-gestante?gestante=${encodeURIComponent(record.id)}&aba=${activeTab}` : "/dashboard/gestantes"}
           className={styles.cancelButton}
         >
-          Voltar para gestantes
+          {returnToProfile && record.id ? "Voltar ao perfil" : "Voltar para gestantes"}
         </Link>
 
         <span>

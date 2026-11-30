@@ -152,7 +152,7 @@ export default async function GestantesPage({
         for (let offset=0; offset<rows.length; offset+=50) {
           const batch = rows.slice(offset,offset+50).map(r=>r.gestante_id);
           const {data:details,error:detailsError} = await supabase.from("pec_gestantes")
-            .select("id,dum,situacao_acompanhamento,data_parto,alta_ativa,gestante_exames(codigo,trimestre,status),gestante_vacinas(codigo,status)")
+            .select("id,dum,situacao_acompanhamento,data_parto,alta_ativa,gestante_exames(codigo,trimestre,status),gestante_vacinas(codigo,dose,status)")
             .eq("profissional_responsavel_id",user.id).in("id",batch);
           if (detailsError) { logServerFailure("gestantes-pendencies-load",detailsError); continue; }
           for (const detail of details ?? []) {
@@ -232,7 +232,7 @@ return (
         <p>GESTÁRIO APS · ACOMPANHAMENTO</p>
         <h1>Minhas gestantes</h1>
         <span>
-          Acompanhe cada ficha com os dados essenciais à vista, sem precisar abrir várias telas.
+          Consulte os dados essenciais e abra o perfil individual para acompanhar todo o histórico.
         </span>
       </section>
 

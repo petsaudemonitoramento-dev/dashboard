@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/security/request";
 import type { ClinicalRecord } from "@/components/cadastro-clinico/types";
+import { pendingItems, weeksFromDum } from "@/lib/clinical-pendencies";
+import { workspaceToday } from "@/lib/workspace-date";
 import { evaluateC3Coverage } from "@/lib/c3/coverage";
 import { PrintSummaryButton } from "@/components/cadastro-clinico/print-summary-button";
 import styles from "./summary.module.css";
@@ -19,9 +21,6 @@ function date(v:string|null|undefined):string{
   if(!v)return "Não informado";
   const [y,m,d]=v.slice(0,10).split("-");
   return y&&m&&d?d+"/"+m+"/"+y:"Não informado";
-}
-function hasCompleted(e:{status:string}){
-  return e.status==="realizado"||e.status==="resultado_alterado";
 }
 export default async function ClinicalBrief({searchParams}:{
   searchParams:Promise<{gestante?:string|string[]}>;
@@ -45,15 +44,18 @@ export default async function ClinicalBrief({searchParams}:{
  if(error||!data)redirect("/dashboard/gestantes");
  const r=data as ClinicalRecord;
  const coverage=evaluateC3Coverage(r);
- const pendingExams=(r.exames??[]).filter(e=>!hasCompleted(e)&&e.status!=="nao_se_aplica");
+ const {data:configs,error:configError}=await supabase.from("config_exames_pre_natal").select("codigo,nome,trimestre,semana_inicio,semana_fim,condicao_aplicacao").eq("ativo",true);
+ const weeks=weeksFromDum(r.gestacao.dum,workspaceToday(),r.gestacao.igSemanas??r.gestacao.igEcografiaSemanas);
+ const active=!r.alta.ativa&&r.gestacao.situacao==="gestacao_em_curso"&&!r.gestacao.dataParto;
+ const pendingExams=configError||weeks===null?null:pendingItems((configs??[]).map(c=>({codigo:c.codigo,nome:c.nome,trimestre:c.trimestre,semanaInicio:c.semana_inicio,semanaFim:c.semana_fim,condicaoAplicacao:c.condicao_aplicacao})),r.exames??[],weeks,"exam",active).length;
  const completeVaccines=(r.vacinas??[]).filter(v=>v.status==="realizada");
  return <div className={styles.page}>
    <div className={styles.toolbar}>
-     <Link href={"/dashboard/cadastro-clinico?gestante="+encodeURIComponent(id)}>← Voltar à ficha</Link>
+     <Link href={"/dashboard/perfil-gestante?gestante="+encodeURIComponent(id)} prefetch={false}>← Voltar ao perfil</Link>
      <PrintSummaryButton/>
    </div>
    <article className={styles.paper}>
-     <header><span>MAE APS · RESUMO PARA ATENDIMENTO</span><strong>{r.ubsNome}</strong></header>
+     <header><span>GESTÁRIO APS · RESUMO PARA ATENDIMENTO</span><strong>{r.ubsNome}</strong></header>
      <h1>{r.identificacao.nome||r.codigo||"Gestante"}</h1>
      <p className={styles.subtitle}>Código {value(r.codigo)} · Gerado a partir dos registros disponíveis.
        Não substitui o prontuário oficial.</p>
@@ -73,7 +75,7 @@ export default async function ClinicalBrief({searchParams}:{
          <p>Atendimentos no puerpério: <b>{value(r.acompanhamento.atendimentosPuerperio)}</b></p>
        </section>
        <section><h2>Para conferir</h2>
-         <p><b>{pendingExams.length}</b> exames sem confirmação final nesta ficha.</p>
+         <p><b>{pendingExams??"Não calculado"}</b> exames sugeridos para conferência nesta fase.</p>
          <p><b>{completeVaccines.length}</b> vacina(s) registradas como realizadas.</p>
          <p><b>{coverage.semInformacao}</b> práticas C3 sem informação relacionada.</p>
          <p>Registrar e conferir não equivale a cumprimento oficial do C3.</p>

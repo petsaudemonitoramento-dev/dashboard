@@ -233,7 +233,7 @@ function ActiveCard({
         </div>
 
         <div className={styles.identity}>
-          <h2 title={gestante.nomeVisual}>{gestante.nomeVisual}</h2>
+          <h2 title={gestante.nomeVisual}>{presentationMode ? gestante.nomeVisual : <Link className={styles.profileName} href={`/dashboard/perfil-gestante?gestante=${encodeURIComponent(gestante.id)}`} prefetch={false}>{gestante.nomeVisual}</Link>}</h2>
           <span>{gestante.codigo}</span>
         </div>
 
@@ -404,10 +404,13 @@ function ActiveCard({
 
         {!presentationMode && (
           <div className={styles.cardActions}>
+            <Link href={`/dashboard/perfil-gestante?gestante=${encodeURIComponent(gestante.id)}`} prefetch={false} className={styles.primaryAction} aria-label={`Ver perfil de ${gestante.nomeVisual}`}>
+              <UserRound size={15}/> Ver perfil
+            </Link>
             <Link
               href={`/dashboard/gestantes?editar=${encodeURIComponent(gestante.id)}`}
               prefetch={false}
-              className={styles.primaryAction}
+              className={styles.secondaryAction}
               aria-label={`Atualizar ficha de ${gestante.nomeVisual}`}
             >
               <FilePenLine size={15} />
@@ -461,9 +464,9 @@ function DischargedCard({
 
       {!presentationMode && (
         <Link
-          href={`/dashboard/cadastro-clinico?gestante=${gestante.id}`}
+          href={`/dashboard/perfil-gestante?gestante=${encodeURIComponent(gestante.id)}&aba=historico`} prefetch={false}
         >
-          Ver histórico
+          Ver perfil e histórico
         </Link>
       )}
     </article>

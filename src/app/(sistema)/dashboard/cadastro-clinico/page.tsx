@@ -15,6 +15,7 @@ type PageProps = {
   searchParams: Promise<{
     gestante?: string | string[];
     aba?: string | string[];
+    origem?: string | string[];
   }>;
 };
 
@@ -326,6 +327,7 @@ export default async function CadastroClinicoPage({
       </section>
 
       <ClinicalForm
+        returnToProfile={Boolean(record.id) && firstParam(params.origem)==="perfil"}
         openPendencies={firstParam(params.aba) === "pendencias"}
         initialTab={(["identificacao","gestacao","consultas","exames","vacinas","alta"].includes(firstParam(params.aba) ?? "") ? firstParam(params.aba) : "identificacao") as "identificacao" | "gestacao" | "consultas" | "exames" | "vacinas" | "alta"}
         data={{

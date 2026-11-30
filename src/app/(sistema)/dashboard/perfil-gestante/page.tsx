@@ -1,0 +1,77 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ArrowLeft, Baby, CalendarDays, ClipboardList, FilePenLine, HeartPulse, Syringe, UserRound } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { isUuid, logServerFailure } from "@/lib/security/request";
+import { ClinicalAccessError } from "@/components/gestantes/clinical-access-error";
+import type { ClinicalRecord } from "@/components/cadastro-clinico/types";
+import { PatientTimeline } from "@/components/cadastro-clinico/patient-timeline";
+import { pendingItems, weeksFromDum } from "@/lib/clinical-pendencies";
+import { seriesProgress, vaccineDoseLabel, vaccineKey } from "@/lib/vaccine-records";
+import { workspaceToday } from "@/lib/workspace-date";
+import styles from "./profile.module.css";
+export const dynamic="force-dynamic";
+export const revalidate=0;
+export const fetchCache="force-no-store";
+
+const tabs=[["visao-geral","Visão geral"],["identificacao","Identificação"],["gestacao","Gestação"],["consultas","Consultas"],["exames","Exames"],["vacinas","Vacinas"],["historico","Histórico"],["alta","Alta"]] as const;
+const labels:Record<string,string>={nao_informado:"Não informado",pendente:"Pendente registrado",solicitado:"Solicitado",agendada:"Agendada",realizado:"Realizado",realizada:"Realizada",resultado_alterado:"Resultado alterado",nao_se_aplica:"Não se aplica",pec:"Importado do PEC",manual:"Registro manual",migracao:"Migrado",pre_natal:"Pré-natal",rotina:"Rotina",puerperio:"Puerpério"};
+function val(v:unknown){return v===null||v===undefined||v===""?"Não informado":String(v);}
+function date(v:string|null|undefined){if(!v)return "Não informado";const [y,m,d]=v.slice(0,10).split("-");return y&&m&&d?d+"/"+m+"/"+y:"Não informado";}
+function Fields({items}:{items:[string,unknown][]}){return <dl className={styles.fields}>{items.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{val(v)}</dd></div>)}</dl>;}
+export default async function PatientProfile({searchParams}:{searchParams:Promise<{gestante?:string|string[];aba?:string|string[];modo?:string|string[]}>}){
+ const p=await searchParams;const id=typeof p.gestante==="string"?p.gestante:"";
+ if(!isUuid(id)||p.modo==="apresentacao"||Array.isArray(p.modo))redirect("/dashboard/gestantes");
+ const tab=tabs.some(([k])=>k===p.aba)?String(p.aba):"visao-geral";
+ const supabase=await createClient();
+ const {data:{user}}=await supabase.auth.getUser();if(!user)redirect("/login");
+ const {data:prof,error:profError}=await supabase.from("perfis").select("perfil,status,ativo,cadastro_completo,aprovacao_status,perfil_excluido_em").eq("id",user.id).maybeSingle();
+ if(profError||!prof||prof.perfil!=="equipe_ubs"||prof.status!=="ativo"||!prof.ativo||prof.cadastro_completo!==true||prof.aprovacao_status!=="aprovado"||prof.perfil_excluido_em)redirect("/aguardando-aprovacao");
+ const {data,error}=await supabase.rpc("profissionais_obter_gestante_clinica_v30",{p_gestante_id:id,p_exibir_identidade:true});
+ if(error||!data){logServerFailure("patient-profile-open",error);return <ClinicalAccessError title="Perfil da gestante"/>;}
+ const r=data as ClinicalRecord;
+ const g=r.gestacao,a=r.acompanhamento,i=r.identificacao;
+ const weeks=weeksFromDum(g.dum,workspaceToday(),g.igSemanas??g.igEcografiaSemanas);
+ const active=!r.alta.ativa&&g.situacao==="gestacao_em_curso"&&!g.dataParto;
+ const base="/dashboard/perfil-gestante?gestante="+encodeURIComponent(id);
+ const edit=(section:string)=>"/dashboard/cadastro-clinico?gestante="+encodeURIComponent(id)+"&origem=perfil&aba="+section;
+ const editTab=["identificacao","gestacao","consultas","exames","vacinas","alta"].includes(tab)?tab:"gestacao";
+ const [ec,vc]=tab==="visao-geral"?await Promise.all([supabase.from("config_exames_pre_natal").select("codigo,nome,trimestre,semana_inicio,semana_fim,condicao_aplicacao").eq("ativo",true),supabase.from("config_vacinas_gestante").select("codigo,nome,semana_inicio,semana_fim,condicao_aplicacao").eq("ativo",true)]):[null,null];
+ const exams=ec&&!ec.error?pendingItems((ec.data??[]).map(c=>({codigo:c.codigo,nome:c.nome,trimestre:c.trimestre,semanaInicio:c.semana_inicio,semanaFim:c.semana_fim,condicaoAplicacao:c.condicao_aplicacao})),r.exames??[],weeks,"exam",active):null;
+ const vaccines=vc&&!vc.error?pendingItems((vc.data??[]).map(c=>({codigo:c.codigo,nome:c.nome,semanaInicio:c.semana_inicio,semanaFim:c.semana_fim,condicaoAplicacao:c.condicao_aplicacao})),r.vacinas??[],weeks,"vaccine",active):null;
+ const status=r.alta.ativa?"Alta registrada":g.situacao==="puerperio"?"Puerpério":"Pré-natal em andamento";
+ return <main className={styles.page}>
+   <Link className={styles.back} href="/dashboard/gestantes" prefetch={false}><ArrowLeft size={17}/> Voltar para Minhas gestantes</Link>
+   <header className={styles.header}>
+     <div className={styles.identity}><div className={styles.avatar}><UserRound size={25}/></div><div><p>GESTÁRIO APS · PERFIL INDIVIDUAL</p><h1>{i.nome||r.codigo||"Gestante"}</h1><small>{r.ubsNome} · Microárea {val(r.microareaCodigo)} · {status}</small></div></div>
+     <div className={styles.actions}><Link className={styles.secondary} href={"/dashboard/resumo-gestante?gestante="+encodeURIComponent(id)} prefetch={false}>Resumo para atendimento</Link><Link className={styles.primary} href={edit(editTab)} prefetch={false}><FilePenLine size={17}/> Atualizar ficha</Link></div>
+   </header>
+   <div className={styles.metrics}>
+    <div><Baby size={19}/><span>Idade gestacional</span><strong>{weeks===null?"Não informada":weeks+" semanas"}</strong></div>
+    <div><CalendarDays size={19}/><span>DPP registrada</span><strong>{date(g.dpp)}</strong></div>
+    <div><HeartPulse size={19}/><span>Risco registrado</span><strong>{val(g.riscoGestacional)}</strong></div>
+    <div><ClipboardList size={19}/><span>Consultas pré-natais</span><strong>{val(a.atendimentosPreNatal)}</strong></div>
+   </div>
+   <nav className={styles.tabs} aria-label="Seções do perfil">{tabs.map(([key,label])=><Link key={key} aria-current={tab===key?"page":undefined} className={tab===key?styles.selected:undefined} href={base+"&aba="+key} prefetch={false}>{label}</Link>)}</nav>
+   <section className={styles.content} aria-label={tabs.find(([k])=>k===tab)?.[1]}>
+   {tab==="visao-geral"&&<>
+     <h2>Acompanhamento atual</h2>
+     <Fields items={[["Última consulta pré-natal",date(a.ultimaConsultaPreNatal)],["Pressão arterial",g.pressaoArterial],["Peso (kg)",g.pesoKg],["Altura (cm)",g.alturaCm],["Visitas no pré-natal",a.visitasPreNatal],["Atendimentos odontológicos",a.atendimentosOdontologicos]]}/>
+     <h2>Itens para conferência</h2>
+     <p className={styles.help}>São alertas documentais, não prescrições nem comprovação oficial do C3. Não informado não significa não realizado.</p>
+     {(!exams||!vaccines||weeks===null)?<p>Não foi possível calcular as pendências por fase.</p>:!active?<p>Acompanhamento pré-natal encerrado ou puerpério.</p>:<>
+     {exams.length+vaccines.length===0?<p>Nenhum item sugerido por esta regra.</p>:<ul className={styles.rows}>{exams.map(e=><li key={e.codigo+":"+e.trimestre}><span>{e.nome} · {e.trimestre}º trimestre</span><Link href={edit("exames")} prefetch={false}>Conferir</Link></li>)}{vaccines.map(v=><li key={v.codigo}><span>{v.nome}</span><Link href={edit("vacinas")} prefetch={false}>Conferir</Link></li>)}</ul>}
+     </>}
+     <Link className={styles.secondary} href={"/dashboard/classificacao-risco?gestante="+encodeURIComponent(id)} prefetch={false}>Classificação de risco</Link>
+   </>}
+   {tab==="identificacao"&&<><h2>Identificação e território</h2><Fields items={[["Nome",i.nome],["Nascimento",date(i.dataNascimento)],["Código",r.codigo],["UBS",r.ubsNome],["Microárea",r.microareaCodigo],["CPF",i.cpf],["CNS",i.cns],["Celular",i.telefoneCelular],["Telefone residencial",i.telefoneResidencial],["Telefone de contato",i.telefoneContato],["Rua",i.rua],["Número",i.numero],["Complemento",i.complemento],["Bairro",i.bairro],["Município",i.municipio],["UF",i.uf],["CEP",i.cep],["Sexo",i.sexo],["Identidade de gênero",i.identidadeGenero],["Raça/cor",i.racaCor],["Bolsa Família",i.bolsaFamilia===null?null:i.bolsaFamilia?"Sim":"Não"],["Vigência do benefício",date(i.vigenciaBolsaFamilia)]]}/></>}
+   {tab==="gestacao"&&<><h2>Dados gestacionais</h2><Fields items={[["Situação",status],["DUM",date(g.dum)],["Início do pré-natal",date(g.inicioPreNatal)],["DPP",date(g.dpp)],["IG informada",g.igSemanas===null?null:g.igSemanas+"s "+(g.igDias??0)+"d"],["IG pela ecografia",g.igEcografiaSemanas===null?null:g.igEcografiaSemanas+"s "+(g.igEcografiaDias??0)+"d"],["DPP pela ecografia",date(g.dppEcografia)],["Peso (kg)",g.pesoKg],["Altura (cm)",g.alturaCm],["Pressão arterial",g.pressaoArterial],["Data da PA",date(g.dataUltimaPressao)],["Data do peso e altura",date(g.dataUltimoPesoAltura)],["Risco registrado",g.riscoGestacional],["Data do parto",date(g.dataParto)],["Tipo de parto",g.tipoParto]]}/><Link href={"/dashboard/classificacao-risco?gestante="+encodeURIComponent(id)} prefetch={false}>Conferir classificação de risco</Link></>}
+   {tab==="consultas"&&<><h2>Consultas e acompanhamento</h2><Fields items={[["Consultas pré-natais",a.atendimentosPreNatal],["Até 12 semanas",a.atendimentosAte12Semanas],["Última consulta",date(a.ultimaConsultaPreNatal)],["Odontologia",a.atendimentosOdontologicos],["Medições de altura uterina",a.medicoesAlturaUterina],["Medições de PA",a.medicoesPressao],["Medições de peso e altura",a.medicoesPesoAltura],["Visitas pré-natais",a.visitasPreNatal],["Visitas puerperais",a.visitasPuerperio],["Atendimentos no puerpério",a.atendimentosPuerperio],["Última consulta puerperal",date(a.ultimaConsultaPuerperio)],["Dias desde atendimento médico",a.diasUltimoAtendimentoMedico],["Dias desde enfermagem",a.diasUltimoAtendimentoEnfermagem],["Dias desde odontologia",a.diasUltimoAtendimentoOdontologico],["Dias desde visita",a.diasUltimaVisita]]}/><h2>Atendimentos individualizados</h2>{!r.consultas?.length&&<p>Nenhum atendimento individualizado registrado. Totais importados não equivalem a eventos datados.</p>}<ul className={styles.rows}>{[...(r.consultas??[])].sort((x,y)=>y.data.localeCompare(x.data)).map((c,index)=><li key={c.id??index}><div><strong>{labels[c.tipo]??c.tipo}</strong><small>{date(c.data)} · {labels[c.origem??""]??"Fonte não informada"}</small>{c.observacao&&<p>{c.observacao}</p>}</div></li>)}</ul></>}
+   {tab==="exames"&&<><h2>Exames registrados por trimestre</h2><p className={styles.help}>Resultados alterados exigem avaliação profissional; não são automaticamente considerados resolvidos.</p>{[1,2,3].map(t=><section key={t}><h3>{t}º trimestre</h3>{!(r.exames??[]).some(e=>e.trimestre===t)&&<p>Sem registros neste trimestre.</p>}<ul className={styles.rows}>{(r.exames??[]).filter(e=>e.trimestre===t).map(e=><li key={e.id??e.codigo+":"+e.trimestre}><div><strong>{e.nome}</strong><small>{labels[e.status]??e.status} · {labels[e.origem??""]??"Fonte não informada"}</small><p>Solicitação: {date(e.dataSolicitacao)} · Realização: {date(e.dataRealizacao)}</p>{e.resultado&&<p>Resultado: {e.resultado}</p>}{e.observacao&&<p>{e.observacao}</p>}</div></li>)}</ul></section>)}</>}
+   {tab==="vacinas"&&<><h2><Syringe size={19}/> Registros vacinais</h2><p className={styles.help}>As contagens abaixo são registros documentais, não validação do esquema ou indicação de aplicação.</p>{["hepatite_b","dt"].map(code=>{const p=seriesProgress(r.vacinas??[],code);return <div className={styles.scheme} key={code}><strong>{code==="dt"?"dT (dupla adulto)":"Hepatite B"}</strong><span>{p.realizadas}/3 doses individualizadas registradas</span>{p.legado&&<small>Histórico anterior para conferir</small>}</div>})}{!(r.vacinas??[]).length&&<p>Nenhum registro vacinal disponível.</p>}<ul className={styles.rows}>{(r.vacinas??[]).map(v=><li key={v.id??vaccineKey(v)}><div><strong>{v.nome} · {vaccineDoseLabel(v.dose)}</strong><small>{labels[v.status]??v.status} · {labels[v.origem??""]??"Fonte não informada"}</small><p>Aplicação: {date(v.dataAplicacao)} · Lote: {val(v.lote)} · Unidade: {val(v.unidadeAplicadora)}</p>{v.observacao&&<p>{v.observacao}</p>}</div></li>)}</ul></>}
+   {tab==="historico"&&<><h2>Histórico cronológico</h2><PatientTimeline record={r} expanded/></>}
+   {tab==="alta"&&<><h2>Puerpério e alta do acompanhamento</h2><Fields items={[["Situação",status],["Data do parto",date(g.dataParto)],["Tipo de parto",g.tipoParto],["Consultas puerperais",a.atendimentosPuerperio],["Última consulta puerperal",date(a.ultimaConsultaPuerperio)],["Visitas puerperais",a.visitasPuerperio],["Alta registrada",r.alta.ativa?"Sim":"Não"],["Data da alta",date(r.alta.data)],["Motivo",r.alta.motivo],["Situação final",r.alta.situacaoFinal],["Observação",r.alta.observacao]]}/></>}
+   </section>
+   <footer className={styles.help}>Dados protegidos, de uso exclusivo da profissional responsável. O Gestário APS complementa o prontuário oficial, sem substituí-lo.</footer>
+ </main>;
+}

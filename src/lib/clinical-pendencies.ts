@@ -1,6 +1,6 @@
 // Suggested documentation checks, never a clinical order or official C3 score.
 export type PendingConfig = { codigo: string; nome: string; semanaInicio: number | null; semanaFim?: number | null; condicaoAplicacao: string | null; trimestre?: number };
-type Entry = { codigo: string; trimestre?: number; status: string };
+type Entry = { codigo: string; trimestre?: number; status: string; dose?: string };
 
 export function pendingItems<T extends PendingConfig>(
   configs: T[], entries: Entry[], weeks: number | null, kind: "exam" | "vaccine",
@@ -11,6 +11,12 @@ export function pendingItems<T extends PendingConfig>(
   const trimesterStart = (t?: number) => t === 3 ? 28 : t === 2 ? 14 : 0;
   return configs.filter(c => {
     const status = byKey.get(kind === "exam" ? c.codigo + ":" + c.trimestre : c.codigo);
+    // Multi-dose documentation is assessed conservatively: one fulfilled dose cannot
+    // hide another explicitly pending dose. A scheduled dose is not automatically overdue.
+    if (kind === "vaccine" && ["dt","hepatite_b"].includes(c.codigo)) {
+      if (weeks < (c.semanaInicio ?? 0)) return false;
+      return entries.some(e=>e.codigo===c.codigo && e.status==="pendente");
+    }
     const start = Math.max(c.semanaInicio ?? 0, kind === "exam" ? trimesterStart(c.trimestre) : 0);
     if (weeks < start) return false;
     // Keep overdue routine documentation visible; never treat a missed window as a new clinical indication.
