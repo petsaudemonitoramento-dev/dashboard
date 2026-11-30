@@ -556,7 +556,7 @@ export function ClinicalForm({
       ...current,
       vacinas: current.vacinas.map((item) =>
         vaccineKey(item) === key
-          ? { ...item, ...patch }
+          ? { ...item, ...patch, origem:"manual" }
           : item
       ),
     }));

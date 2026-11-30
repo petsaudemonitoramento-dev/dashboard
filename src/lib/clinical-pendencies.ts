@@ -49,6 +49,12 @@ export function assessVaccine(entries:Entry[],code:string,weeks:number|null,acti
   if(history.length||now===null)return result("review",0,"Conferir confirmação do histórico e datas disponíveis.");
   const dtpa=code==="dt"?entries.filter(v=>v.codigo==="dtpa"&&v.dose==="dose_gestacao_atual"&&v.status==="realizada"):[];
   const qualified=dtpa.length===1&&assessVaccine(entries,"dtpa",weeks,active,ctx).state==="complete"?dtpa:[];
+  // A documented complete dT series remains complete when a separate dTpa
+  // booster is recorded in the current pregnancy. Do not sum it as a fourth dose.
+  const basicDays=numbered.map(doseDate);
+  const orderedBasic=basicDays.filter((d):d is number=>d!==null&&d<=now).sort((a,b)=>a-b);
+  if(code==="dt"&&!legacy&&numbered.length===3&&orderedBasic.length===3&&orderedBasic.every((d,j)=>j===0||d-orderedBasic[j-1]>=30*DAY))
+    return result("complete",3,"Três doses de dT com intervalos mínimos compatíveis. Conferir dTpa da gestação atual separadamente.");
   const evidence=[...numbered,...qualified];
   const days=evidence.map(doseDate);
   const unique=[...new Set(days.filter((d):d is number=>d!==null&&d<=now))].sort((a,b)=>a-b);

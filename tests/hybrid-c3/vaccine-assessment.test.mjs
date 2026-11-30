@@ -46,3 +46,10 @@ test("Pendências por fase: planejada/agendada não gera atraso; resultado alter
  assert.equal(pendingItems([cond],[],12,"exam",true).length,0);
  assert.equal(pendingItems([cond],[{codigo:"coombs_t1",trimestre:1,status:"pendente"}],12,"exam",true).length,1);
 });
+
+test("Três dT anteriores e dTpa atual não geram quarta dose nem esquema incompleto",()=>{
+ const entries=[v("dt","dose_1","2024-01-01"),v("dt","dose_2","2024-03-01"),v("dt","dose_3","2024-05-01"),v("dtpa","dose_gestacao_atual","2026-09-18")];
+ assert.equal(assessVaccine(entries,"dt",30,true,ctx).state,"complete");
+ assert.equal(assessVaccine(entries,"dt",30,true,ctx).count,3);
+ assert.equal(assessVaccine(entries,"dtpa",30,true,ctx).state,"complete");
+});
