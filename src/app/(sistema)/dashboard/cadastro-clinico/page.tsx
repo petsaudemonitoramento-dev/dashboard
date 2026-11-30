@@ -16,6 +16,8 @@ type PageProps = {
     gestante?: string | string[];
     aba?: string | string[];
     origem?: string | string[];
+    alvo?: string | string[];
+    trimestre?: string | string[];
   }>;
 };
 
@@ -327,6 +329,8 @@ export default async function CadastroClinicoPage({
       </section>
 
       <ClinicalForm
+        initialTarget={(()=>{const code=firstParam(params.alvo);const section=firstParam(params.aba);const t=Number(firstParam(params.trimestre));if(section==="exames"&&examConfigs.some(c=>c.codigo===code&&c.trimestre===t))return `pend-exame-${code}-${t}`;if(section==="vacinas"&&vaccineConfigs.some(c=>c.codigo===code))return `pend-vacina-${code}`;return undefined;})()}
+        initialExamTrimester={([1,2,3].includes(Number(firstParam(params.trimestre)))?Number(firstParam(params.trimestre)):1) as 1|2|3}
         returnToProfile={Boolean(record.id) && firstParam(params.origem)==="perfil"}
         openPendencies={firstParam(params.aba) === "pendencias"}
         initialTab={(["identificacao","gestacao","consultas","exames","vacinas","alta"].includes(firstParam(params.aba) ?? "") ? firstParam(params.aba) : "identificacao") as "identificacao" | "gestacao" | "consultas" | "exames" | "vacinas" | "alta"}

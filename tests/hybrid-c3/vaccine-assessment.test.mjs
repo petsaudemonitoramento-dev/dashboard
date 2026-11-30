@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {assessVaccine,pendingItems,HISTORY_COMPLETE,alteredExamRecords} from "../../src/lib/clinical-pendencies.ts";
+import {assessVaccine,pendingItems,HISTORY_COMPLETE,alteredExamRecords,examDocumentationLabel,examChanges} from "../../src/lib/clinical-pendencies.ts";
 const ctx={today:"2026-11-30",dum:"2026-05-01"};
 const v=(codigo,dose,dataAplicacao,status="realizada",extra={})=>({codigo,dose,dataAplicacao,status,...extra});
 test("Hepatite B: referência 0, 1, 6 meses e mínimo 1/2/4",()=>{
@@ -66,4 +66,16 @@ test("Covid e influenza distinguem gestação, intervalo e temporada",()=>{
  assert.equal(assessVaccine([v("covid_19","ultima_dose_anterior","2026-04-30"),v("covid_19","dose_gestacao_atual","2026-10-30")],"covid_19",30,true,ctx).state,"complete");
  assert.equal(assessVaccine([v("influenza","conforme_historico","2025-05-01")],"influenza",30,true,ctx).state,"review");
  assert.equal(assessVaccine([v("influenza","dose_temporada_atual","2026-05-01","realizada",{origem:"manual",observacao:"Temporada 2026, cartão conferido"})],"influenza",30,true,ctx).state,"complete");
+});
+
+test("Exames diferenciam fase, indicação e seguimento; preservam dados importados",()=>{
+ const c={codigo:"ttog_t2",nome:"TTOG",trimestre:2,semanaInicio:24,semanaFim:28,condicaoAplicacao:"Conforme glicemia"};
+ assert.equal(examDocumentationLabel(c,[c],[],23,true),"Previsto para fase posterior");
+ assert.equal(examDocumentationLabel(c,[c],[],25,true),"Conferir indicação individual");
+ const a=[{codigo:c.codigo,trimestre:2,status:"solicitado",dataSolicitacao:"2026-11-01",origem:"pec"}];
+ assert.equal(examDocumentationLabel(c,[c],a,26,true),"Solicitado — conferir realização");
+ assert.deepEqual(examChanges(a,a),[]);
+ const b=[{...a[0],status:"resultado_alterado",resultado:"Conferir"}];
+ assert.deepEqual(examChanges(a,b),b);
+ assert.equal(examDocumentationLabel(c,[c],b,26,true),"Resultado alterado — conferir seguimento");
 });

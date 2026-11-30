@@ -39,7 +39,7 @@ import type {
 import styles from "./clinical-form.module.css";
 import c3styles from "./c3-coverage.module.css";
 import { evaluateC3Coverage } from "@/lib/c3/coverage";
-import { pendingItems, weeksFromDum, assessVaccine, vaccineStateLabel, alteredExamRecords } from "@/lib/clinical-pendencies";
+import { pendingItems, weeksFromDum, assessVaccine, vaccineStateLabel, alteredExamRecords, examDocumentationLabel, examChanges } from "@/lib/clinical-pendencies";
 import { expandVaccineRecords, vaccineKey, vaccineDoseLabel, vaccineChanges, seriesCodes, historyDose } from "@/lib/vaccine-records";
 import { workspaceToday } from "@/lib/workspace-date";
 import { PatientTimeline } from "./patient-timeline";
@@ -386,12 +386,16 @@ export function ClinicalForm({
   initialTab = "identificacao",
   openPendencies = false,
   returnToProfile = false,
+  initialTarget,
+  initialExamTrimester=1,
   onDemoSave,
 }: {
   data: ClinicalPageData;
   initialTab?: TabId;
   openPendencies?: boolean;
   returnToProfile?: boolean;
+  initialTarget?: string;
+  initialExamTrimester?: 1|2|3;
   onDemoSave?: (record: ClinicalRecord) => void;
 }) {
   const router = useRouter();
@@ -399,11 +403,12 @@ export function ClinicalForm({
     () => normalizeRecord(data)
   );
   const originalVaccines = useRef(record.vacinas);
+  const originalExams = useRef(record.exames);
   const c3Coverage = useMemo(() => evaluateC3Coverage(record), [record]);
   const [activeTab, setActiveTab] =
     useState<TabId>(initialTab);
   const [examTrimester, setExamTrimester] =
-    useState<1 | 2 | 3>(1);
+    useState<1 | 2 | 3>(initialExamTrimester);
   const [consultationDraft, setConsultationDraft] =
     useState<ConsultationItem>({
       data: toInputDate(new Date()),
@@ -412,7 +417,7 @@ export function ClinicalForm({
     });
   const [showAlerts, setShowAlerts] = useState(openPendencies);
   const alertsRef = useRef<HTMLElement>(null);
-  const [pendingTarget, setPendingTarget] = useState<string | null>(null);
+  const [pendingTarget, setPendingTarget] = useState<string | null>(initialTarget??null);
   useEffect(() => {
     if (!openPendencies) return;
     const frame = requestAnimationFrame(() => {
@@ -667,6 +672,7 @@ export function ClinicalForm({
           body: JSON.stringify({
             ...record,
             vacinas: vaccineChanges(originalVaccines.current, record.vacinas),
+            exames: examChanges(originalExams.current, record.exames),
             gestacao: {
               ...record.gestacao,
               igSemanas: currentWeeks,
@@ -2004,6 +2010,7 @@ export function ClinicalForm({
                         <small>
                           {config?.condicaoAplicacao ??
                             "Acompanhamento de rotina"}
+                          {config&&` · ${examDocumentationLabel(config,data.examConfigs,record.exames,currentWeeks,prenatalActive)}`}
                           {item.origem &&
                             ` · Origem: ${item.origem}`}
                         </small>

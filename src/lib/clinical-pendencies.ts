@@ -167,3 +167,30 @@ export function weeksFromDum(dum: string | null | undefined, today: string, fall
   const days = (Date.parse(today.slice(0,10)+"T00:00:00Z") - Date.parse(dum.slice(0,10)+"T00:00:00Z")) / 86400000;
   return Number.isFinite(days) && days >= 0 ? Math.floor(days / 7) : fallback;
 }
+
+/** Same phase and alternative-test rules as the count; non-indicated tests are never prescribed. */
+export function examDocumentationLabel(config:PendingConfig,configs:PendingConfig[],entries:Entry[],weeks:number|null,active:boolean):string{
+ const status=entries.find(e=>e.codigo===config.codigo&&e.trimestre===config.trimestre)?.status??"nao_informado";
+ if(status==="resultado_alterado")return "Resultado alterado — conferir seguimento";
+ if(status==="realizado")return "Realizado";
+ if(status==="nao_se_aplica")return "Não se aplica (registro profissional)";
+ if(!active)return "Fora do acompanhamento pré-natal ativo";
+ if(weeks===null)return "Idade gestacional não informada";
+ const start=Math.max(config.semanaInicio??0,config.trimestre===3?28:config.trimestre===2?14:0);
+ if(weeks<start)return "Previsto para fase posterior";
+ if(status==="solicitado")return "Solicitado — conferir realização";
+ if(status==="pendente")return "Pendência registrada pela profissional";
+ if(config.condicaoAplicacao)return "Conferir indicação individual";
+ if(!pendingItems(configs,entries,weeks,"exam",active).some(c=>c.codigo===config.codigo&&c.trimestre===config.trimestre))return "Conferir registro de exame alternativo";
+ return config.semanaFim!==null&&config.semanaFim!==undefined&&weeks>config.semanaFim?"Janela de referência anterior — conferir histórico":"Conferir registro nesta fase";
+}
+type ExamRecord=Entry&{id?:string;dataSolicitacao?:string;dataRealizacao?:string;resultado?:string;observacao?:string|null};
+const examKey=(e:Entry)=>JSON.stringify([e.codigo,e.trimestre]);
+const examComparable=(e:ExamRecord)=>JSON.stringify([e.status,e.dataSolicitacao??"",e.dataRealizacao??"",e.resultado??"",e.observacao??""]);
+export function examChanges<T extends ExamRecord>(original:T[],current:T[]):T[]{
+ const previous=new Map(original.map(e=>[examKey(e),e]));
+ return current.filter(e=>{
+  const p=previous.get(examKey(e));
+  return (!p||examComparable(p)!==examComparable(e))&&Boolean(e.id||e.status!=="nao_informado"||e.dataSolicitacao||e.dataRealizacao||e.resultado||e.observacao);
+ });
+}
