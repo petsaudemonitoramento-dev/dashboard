@@ -1,16 +1,98 @@
 // Suggested documentation checks, never a clinical order or official C3 score.
 export type PendingConfig = { codigo: string; nome: string; semanaInicio: number | null; semanaFim?: number | null; condicaoAplicacao: string | null; trimestre?: number };
-type Entry = { codigo: string; trimestre?: number; status: string; dose?: string };
+export type Entry = { codigo: string; trimestre?: number; status: string; dose?: string; dataAplicacao?: string|null; data_aplicacao?: string|null; observacao?: string|null; origem?: string|null };
+export type ClinicalContext = {today:string; dum?:string|null};
+export const HISTORY_COMPLETE = "historico_esquema_completo";
+const doseSlots = new Set(["dose_1","dose_2","dose_3"]);
+const DAY=86400000;
+function utcDate(value:string|null|undefined):number|null {
+  if(!value||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+  const n=Date.parse(value+"T00:00:00Z");
+  return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===value?n:null;
+}
+const iso=(n:number)=>new Date(n).toISOString().slice(0,10);
+function months(n:number,offset:number):number {
+  const d=new Date(n), day=d.getUTCDate();
+  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()+offset);
+  const end=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+  d.setUTCDate(Math.min(day,end));return d.getTime();
+}
+function doseDate(e:Entry){return utcDate(e.dataAplicacao??e.data_aplicacao);}
+export type VaccineAssessment={state:"complete"|"review"|"planned"|"due"|"scheduled"|"not_applicable";count:number;message:string;nextRecommended?:string;nextMinimum?:string};
+export const vaccineStateLabel:Record<VaccineAssessment["state"],string>={complete:"Documentação compatível",review:"Conferir histórico ou registro",planned:"Prevista / aguardar intervalo",due:"Prazo de referência atingido",scheduled:"Agendada",not_applicable:"Não se aplica / fora da fase"};
+export function assessVaccine(entries:Entry[],code:string,weeks:number|null,active:boolean,ctx:ClinicalContext):VaccineAssessment {
+  const result=(state:VaccineAssessment["state"],count:number,message:string,dates?:{nextRecommended:string;nextMinimum:string}):VaccineAssessment=>({state,count,message,...dates});
+  const now=utcDate(ctx.today),dum=utcDate(ctx.dum);
+  const current=entries.filter(v=>v.codigo===code);
+  if(code==="dtpa"){
+    const records=current.filter(v=>v.dose==="dose_gestacao_atual");
+    if(records.length>1)return result("review",0,"Há registros conflitantes de dTpa na gestação atual.");
+    const r=records[0];
+    if(r?.status==="realizada"){
+      const d=doseDate(r);
+      if(d!==null&&now!==null&&dum!==null&&d<=now&&d>=dum+140*DAY)
+        return result("complete",1,"Aplicação datada a partir da 20ª semana pela DUM. Conferir evidência no prontuário.");
+      return result("review",0,"Conferir data da dTpa e vínculo com a gestação atual; não presumir nova aplicação.");
+    }
+    if(r?.status==="nao_se_aplica")return result("not_applicable",0,"Situação registrada pela profissional.");
+    if(!active)return result("not_applicable",0,"Avaliar acompanhamento puerperal separadamente.");
+    if(weeks===null||weeks<20)return result("planned",0,"Conferir dTpa a partir da 20ª semana desta gestação.");
+    if(r?.status==="agendada")return result("scheduled",0,"Aplicação agendada; conferir comparecimento.");
+    if(current.some(v=>v.status==="realizada"))return result("review",0,"Há registro de dTpa sem confirmação de que pertence a esta gestação.");
+    return result("review",0,"Conferir dTpa da gestação atual e intervalo quando integra o esquema básico.");
+  }
+  if(!["dt","hepatite_b"].includes(code))return result("review",0,"Conferir histórico e indicação conforme calendário vigente.");
+  const history=current.filter(v=>v.dose===HISTORY_COMPLETE&&v.status==="realizada");
+  const numbered=current.filter(v=>doseSlots.has(v.dose??"")&&v.status==="realizada");
+  const legacy=current.some(v=>v.dose!==HISTORY_COMPLETE&&!doseSlots.has(v.dose??"")&&v.status==="realizada");
+  if(history.length===1&&history[0].origem==="manual"&&history[0].observacao?.trim())return result("complete",3,"Esquema anterior completo confirmado pela profissional; não somar novamente doses individuais.");
+  if(history.length||now===null)return result("review",0,"Conferir confirmação do histórico e datas disponíveis.");
+  const dtpa=code==="dt"?entries.filter(v=>v.codigo==="dtpa"&&v.dose==="dose_gestacao_atual"&&v.status==="realizada"):[];
+  const qualified=dtpa.length===1&&assessVaccine(entries,"dtpa",weeks,active,ctx).state==="complete"?dtpa:[];
+  const evidence=[...numbered,...qualified];
+  const days=evidence.map(doseDate);
+  const unique=[...new Set(days.filter((d):d is number=>d!==null&&d<=now))].sort((a,b)=>a-b);
+  if(legacy||days.some(d=>d===null||d>now)||unique.length!==evidence.length||dtpa.length!==qualified.length||unique.length>3)
+    return result("review",Math.min(unique.length,3),"Existem datas ausentes, repetidas, futuras ou histórico ambíguo. Conferir cartão vacinal antes de completar o esquema.");
+  if(code==="hepatite_b"){
+    for(let j=0;j<numbered.length;j++){
+      const v=numbered[j],d=doseDate(v);
+      if(d!==null&&unique[Number(v.dose?.slice(-1))-1]!==d)return result("review",unique.length,"Conferir ordem e identificação das doses de hepatite B.");
+    }
+    if((unique.length>=2&&unique[1]<months(unique[0],1))||(unique.length===3&&(unique[2]<months(unique[1],2)||unique[2]<months(unique[0],4))))
+      return result("review",unique.length,"Intervalo inferior ao mínimo de referência; requer conferência profissional.");
+  }else if(unique.some((d,j)=>j>0&&d-unique[j-1]<30*DAY)){
+    return result("review",unique.length,"Intervalo inferior a 30 dias entre registros dT/dTpa; requer conferência profissional.");
+  }
+  if(unique.length===3)return result("complete",3,"Três aplicações datadas com intervalos mínimos compatíveis. Conferir validade e situações especiais.");
+  if(!active)return result("not_applicable",unique.length,"Acompanhar conclusão do esquema com a equipe após a gestação.");
+  if(current.some(v=>v.status==="nao_se_aplica"&&doseSlots.has(v.dose??"")))return result("review",unique.length,"Há dose marcada como não se aplica; conferir indicação individual.");
+  if(!unique.length)return result("review",0,"Histórico não confirmado. Conferir cartão; ausência de dados não significa ausência de vacinação.");
+  const last=unique[unique.length-1];
+  const recommended=code==="dt"?last+60*DAY:unique.length===1?months(last,1):Math.max(months(unique[0],6),months(last,2));
+  const minimum=code==="dt"?last+30*DAY:unique.length===1?months(last,1):Math.max(months(unique[0],4),months(last,2));
+  const dates={nextRecommended:iso(recommended),nextMinimum:iso(minimum)};
+  if(current.some(v=>v.status==="agendada")||(code==="dt"&&entries.some(v=>v.codigo==="dtpa"&&v.dose==="dose_gestacao_atual"&&v.status==="agendada")))
+    return result("scheduled",unique.length,"Há aplicação agendada; conferir se corresponde ao próximo registro e aos intervalos.",dates);
+  if(now<recommended)return result("planned",unique.length,"Aguardar intervalo recomendado; data mínima é apenas referência para avaliação profissional.",dates);
+  return result("due",unique.length,"Prazo de referência atingido. Confirmar indicação, produto e histórico antes de qualquer aplicação.",dates);
+}
+export function alteredExamRecords<T extends Entry>(entries:T[]):T[]{return entries.filter(e=>e.status==="resultado_alterado");}
+
 
 export function pendingItems<T extends PendingConfig>(
   configs: T[], entries: Entry[], weeks: number | null, kind: "exam" | "vaccine",
-  prenatalActive: boolean
+  prenatalActive: boolean, context?:ClinicalContext
 ): T[] {
   if (!prenatalActive || weeks === null || !Number.isFinite(weeks) || weeks < 0) return [];
   const byKey = new Map(entries.map(e => [kind === "exam" ? e.codigo + ":" + e.trimestre : e.codigo, e.status]));
   const trimesterStart = (t?: number) => t === 3 ? 28 : t === 2 ? 14 : 0;
   return configs.filter(c => {
     const status = byKey.get(kind === "exam" ? c.codigo + ":" + c.trimestre : c.codigo);
+    if(kind==="vaccine"&&context&&["dt","hepatite_b","dtpa"].includes(c.codigo)){
+      const assessment=assessVaccine(entries,c.codigo,weeks,prenatalActive,context);
+      return assessment.state==="review"||assessment.state==="due";
+    }
     // Multi-dose documentation is assessed conservatively: one fulfilled dose cannot
     // hide another explicitly pending dose. A scheduled dose is not automatically overdue.
     if (kind === "vaccine" && ["dt","hepatite_b"].includes(c.codigo)) {
@@ -29,6 +111,7 @@ export function pendingItems<T extends PendingConfig>(
       if (c.codigo === "hiv_rapido_t1" && configs.some(x => x.codigo === "hiv_t1" && x.trimestre === 1) && status !== "pendente" && status !== "solicitado" && byKey.get("hiv_t1:1") !== "nao_se_aplica") return false;
       if (c.codigo === "hiv_t1" && ["pendente","solicitado"].includes(other ?? "") && !["pendente","solicitado"].includes(status ?? "")) return false;
     }
+    if(kind==="vaccine"&&context&&status==="agendada")return false;
     const routineVaccine = kind === "vaccine" && ["dtpa","vvsr"].includes(c.codigo);
     if (c.condicaoAplicacao && !routineVaccine) return ["pendente","solicitado","agendada"].includes(status ?? "");
     return true;

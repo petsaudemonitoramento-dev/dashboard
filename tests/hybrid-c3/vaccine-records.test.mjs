@@ -7,8 +7,8 @@ const v=(codigo,dose,status="realizada",origem="manual")=>({codigo,nome:codigo,d
 test("Preserva todos os registros legados e duas doses distintas",()=>{
  const raw=[v("dt","conforme_historico"),v("dt","dose_1"),v("dt","dose_2"),v("dtpa","dose_gestacao_atual","realizada","pec")];
  const normalized=expandVaccineRecords(configs,raw);
- assert.equal(normalized.length,8);
- assert.equal(new Set(normalized.map(vaccineKey)).size,8);
+ assert.equal(normalized.length,10);
+ assert.equal(new Set(normalized.map(vaccineKey)).size,10);
  assert.deepEqual(seriesProgress(normalized,"dt"),{realizadas:2,legado:true});
  assert.equal(normalized.find(x=>x.codigo==="dtpa").origem,"pec");
  assert.deepEqual(vaccineChanges(normalized,normalized),[]);

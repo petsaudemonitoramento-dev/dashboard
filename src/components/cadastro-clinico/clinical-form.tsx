@@ -39,8 +39,8 @@ import type {
 import styles from "./clinical-form.module.css";
 import c3styles from "./c3-coverage.module.css";
 import { evaluateC3Coverage } from "@/lib/c3/coverage";
-import { pendingItems, weeksFromDum } from "@/lib/clinical-pendencies";
-import { expandVaccineRecords, vaccineKey, vaccineDoseLabel, vaccineChanges, seriesCodes, seriesProgress } from "@/lib/vaccine-records";
+import { pendingItems, weeksFromDum, assessVaccine, vaccineStateLabel, alteredExamRecords } from "@/lib/clinical-pendencies";
+import { expandVaccineRecords, vaccineKey, vaccineDoseLabel, vaccineChanges, seriesCodes, historyDose } from "@/lib/vaccine-records";
 import { workspaceToday } from "@/lib/workspace-date";
 import { PatientTimeline } from "./patient-timeline";
 import quickStyles from "./quick-actions.module.css";
@@ -467,7 +467,8 @@ export function ClinicalForm({
 
   const prenatalActive = !record.alta.ativa && record.gestacao.situacao === "gestacao_em_curso" && !record.gestacao.dataParto;
   const pendingExams = useMemo(() => pendingItems(data.examConfigs, record.exames, currentWeeks, "exam", prenatalActive), [data.examConfigs, record.exames, currentWeeks, prenatalActive]);
-  const pendingVaccines = useMemo(() => pendingItems(data.vaccineConfigs, record.vacinas, currentWeeks, "vaccine", prenatalActive), [data.vaccineConfigs, record.vacinas, currentWeeks, prenatalActive]);
+  const today=workspaceToday();
+  const pendingVaccines = useMemo(() => pendingItems(data.vaccineConfigs, record.vacinas, currentWeeks, "vaccine", prenatalActive,{today,dum:record.gestacao.dum}), [data.vaccineConfigs, record.vacinas, currentWeeks, prenatalActive,today,record.gestacao.dum]);
 
   const totalPending =
     pendingExams.length + pendingVaccines.length;
@@ -645,6 +646,8 @@ export function ClinicalForm({
       return;
     }
 
+    const invalidHistory=record.vacinas.some(v=>v.dose===historyDose&&v.status==="realizada"&&!v.observacao.trim());
+    if(invalidHistory){setActiveTab("vacinas");setMessage({tone:"error",text:"Informe a fonte do histórico vacinal completo antes de confirmar."});return;}
     if (onDemoSave) {
       onDemoSave({ ...record, gestacao: { ...record.gestacao, igSemanas: currentWeeks, igDias: currentDays, dpp: calculatedPregnancy.dpp || record.gestacao.dpp } });
       setMessage({ tone: "success", text: "Alterações simuladas nesta sessão. Nenhum dado foi enviado ao banco." });
@@ -1936,6 +1939,7 @@ export function ClinicalForm({
                 <FileHeart size={21} />
                 <span>
                   <h2>Exames por trimestre</h2>
+                  <small>{alteredExamRecords(record.exames).length} resultado(s) alterado(s) registrado(s). Conferir seguimento; não significa nova solicitação automática.</small>
                   <p>
                     O trimestre atual é destacado. Itens
                     condicionais devem ser confirmados pela
@@ -2134,8 +2138,8 @@ export function ClinicalForm({
             </div>
 
             <div className={styles.vaccineList}>
-              <p>Hepatite B e dT: registre cada aplicação separadamente. Uma dose histórica sem identificação não confirma um esquema completo. A dTpa desta gestação permanece em registro próprio; a integração clínica das doses requer conferência do cartão.</p>
-              {["hepatite_b","dt"].map(codigo => { const p = seriesProgress(record.vacinas,codigo); return <div key={codigo} className={styles.contextBar}><strong>{codigo==="hepatite_b"?"Hepatite B":"dT (dupla adulto)"}: {p.realizadas}/3 registros individuais realizados</strong><small>{p.legado ? "Há histórico anterior para conferir. " : ""}Não equivale à validação clínica do esquema.</small></div>; })}
+              <p>Registre as aplicações individualmente ou confirme o esquema anterior completo após conferência documental. A dTpa da gestação atual pode compor o esquema básico; não registre a mesma aplicação também como dT.</p>
+              {["hepatite_b","dt","dtpa"].map(codigo => { const p = assessVaccine(record.vacinas,codigo,currentWeeks,prenatalActive,{today,dum:record.gestacao.dum}); return <div key={codigo} className={styles.contextBar}><div><p><strong>{codigo==="hepatite_b"?"Hepatite B":codigo==="dt"?"Difteria e tétano (dT/dTpa)":"dTpa da gestação atual"} · {p.count}/{codigo==="dtpa"?1:3}</strong><small>{vaccineStateLabel[p.state]} — {p.message}</small>{p.nextRecommended&&<small>Referência recomendada: {p.nextRecommended.split("-").reverse().join("/")} · mínima: {p.nextMinimum?.split("-").reverse().join("/")}</small>}</p></div></div>; })}
               {record.vacinas.map((item,index) => {
                 const config = data.vaccineConfigs.find(
                   (candidate) =>
@@ -2179,7 +2183,7 @@ export function ClinicalForm({
                     </summary>
 
                     <div className={styles.examFields}>
-                      <Field label="Situação">
+                      <Field label={item.dose===historyDose?"Conferência do esquema anterior":"Situação"}>
                         <select
                           value={item.status}
                           onChange={(event) =>
@@ -2189,13 +2193,13 @@ export function ClinicalForm({
                             })
                           }
                         >
-                          {vaccineStatuses.map(
+                          {vaccineStatuses.filter(([value])=>item.dose!==historyDose||["nao_informado","realizada"].includes(value)).map(
                             ([value, label]) => (
                               <option
                                 value={value}
                                 key={value}
                               >
-                                {label}
+                                {item.dose===historyDose&&value==="realizada"?"Esquema completo conferido":label}
                               </option>
                             )
                           )}
@@ -2207,7 +2211,7 @@ export function ClinicalForm({
                       </Field>
                       {seriesCodes.has(item.codigo) && <small>O identificador da dose é fixo para impedir sobrescrita ou duplicação. Confira o registro anterior antes de registrar outra dose.</small>}
 
-                      <Field label="Data da aplicação">
+                      {item.dose!==historyDose&&<><Field label="Data da aplicação">
                         <input
                           type="date"
                           value={item.dataAplicacao}
@@ -2245,7 +2249,8 @@ export function ClinicalForm({
                         />
                       </Field>
 
-                      <Field label="Observação">
+                      </>}
+                      <Field label={item.dose===historyDose?"Fonte conferida (cartão, prontuário ou registro oficial)":"Observação"}>
                         <input
                           type="text"
                           value={item.observacao}

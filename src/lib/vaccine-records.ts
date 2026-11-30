@@ -1,5 +1,6 @@
 import type { VaccineConfig, VaccineItem } from "../components/cadastro-clinico/types";
 
+export const historyDose = "historico_esquema_completo";
 export const seriesCodes = new Set(["dt","hepatite_b"]);
 export const seriesSlots = ["dose_1","dose_2","dose_3"] as const;
 
@@ -7,7 +8,7 @@ export function vaccineKey(item: Pick<VaccineItem,"codigo"|"dose">):string {
   return JSON.stringify([item.codigo,item.dose]);
 }
 export function vaccineDoseLabel(dose:string):string {
-  const labels:Record<string,string>={dose_1:"1ª dose",dose_2:"2ª dose",dose_3:"3ª dose",dose_gestacao_atual:"Gestação atual",conforme_historico:"Histórico anterior / dose não discriminada",dose_unica:"Dose única registrada"};
+  const labels:Record<string,string>={dose_1:"1ª dose",dose_2:"2ª dose",dose_3:"3ª dose",dose_gestacao_atual:"Gestação atual",conforme_historico:"Histórico anterior / dose não discriminada",dose_unica:"Dose única registrada",historico_esquema_completo:"Esquema anterior completo — confirmação profissional"};
   return labels[dose]??dose;
 }
 function empty(config:VaccineConfig,dose:string):VaccineItem {
@@ -26,7 +27,8 @@ export function expandVaccineRecords(configs:VaccineConfig[],entries:VaccineItem
       for(const dose of seriesSlots) {
         result.push(normalized(existing.find(e=>e.dose===dose)??empty(c,dose)));
       }
-      result.push(...existing.filter(e=>!seriesSlots.some(slot=>slot===e.dose)).map(normalized));
+      result.push(normalized(existing.find(e=>e.dose===historyDose)??empty(c,historyDose)));
+      result.push(...existing.filter(e=>e.dose!==historyDose&&!seriesSlots.some(slot=>slot===e.dose)).map(normalized));
     } else {
       if(existing.length)result.push(...existing.map(normalized));
       else result.push(empty(c,["dtpa","vvsr"].includes(c.codigo)?"dose_gestacao_atual":"conforme_historico"));
@@ -40,7 +42,7 @@ export function expandVaccineRecords(configs:VaccineConfig[],entries:VaccineItem
 export function seriesProgress(entries:VaccineItem[],code:string) {
   const records=entries.filter(e=>e.codigo===code);
   const complete=seriesSlots.filter(dose=>records.some(e=>e.dose===dose&&e.status==="realizada"));
-  return {realizadas:complete.length,legado:records.some(e=>!seriesSlots.some(slot=>slot===e.dose)&&e.status!=="nao_informado")};
+  return {realizadas:complete.length,legado:records.some(e=>e.dose!==historyDose&&!seriesSlots.some(slot=>slot===e.dose)&&e.status!=="nao_informado")};
 }
 const comparable=(v:VaccineItem)=>JSON.stringify([v.status,v.dataAplicacao??"",v.lote??"",v.unidadeAplicadora??"",v.observacao??""]);
 /** Do not turn unchanged PEC rows into manual overrides or persist generated empty slots. */

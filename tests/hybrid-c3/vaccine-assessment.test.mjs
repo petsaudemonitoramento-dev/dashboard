@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {assessVaccine,pendingItems,HISTORY_COMPLETE,alteredExamRecords} from "../../src/lib/clinical-pendencies.ts";
+const ctx={today:"2026-11-30",dum:"2026-05-01"};
+const v=(codigo,dose,dataAplicacao,status="realizada",extra={})=>({codigo,dose,dataAplicacao,status,...extra});
+test("Hepatite B: referência 0, 1, 6 meses e mínimo 1/2/4",()=>{
+ const one=[v("hepatite_b","dose_1","2026-10-31")];
+ const a=assessVaccine(one,"hepatite_b",30,true,ctx);
+ assert.equal(a.state,"due");assert.equal(a.nextRecommended,"2026-11-30");
+ const two=[v("hepatite_b","dose_1","2026-08-31"),v("hepatite_b","dose_2","2026-09-30")];
+ const b=assessVaccine(two,"hepatite_b",30,true,ctx);
+ assert.equal(b.state,"planned");assert.equal(b.nextRecommended,"2027-02-28");assert.equal(b.nextMinimum,"2026-12-31");
+ assert.equal(assessVaccine([...two,v("hepatite_b","dose_3","2026-11-30")],"hepatite_b",30,true,ctx).state,"review");
+ assert.equal(assessVaccine([v("hepatite_b","dose_1","2025-12-01"),v("hepatite_b","dose_2","2026-01-01"),v("hepatite_b","dose_3","2026-05-01")],"hepatite_b",30,true,ctx).state,"complete");
+});
+test("dTpa pode ocupar a primeira ou terceira aplicação do esquema básico",()=>{
+ const a=[v("dtpa","dose_gestacao_atual","2026-09-18"),v("dt","dose_1","2026-10-18"),v("dt","dose_2","2026-11-17")];
+ assert.equal(assessVaccine(a,"dt",30,true,ctx).state,"complete");
+ assert.equal(assessVaccine(a,"dtpa",30,true,ctx).state,"complete");
+ const b=[v("dt","dose_1","2026-05-10"),v("dt","dose_2","2026-07-10"),v("dtpa","dose_gestacao_atual","2026-09-18")];
+ assert.equal(assessVaccine(b,"dt",30,true,ctx).count,3);
+ assert.equal(assessVaccine([v("dtpa","dose_gestacao_atual","2026-09-17")],"dtpa",30,true,ctx).state,"review");
+ assert.equal(assessVaccine([v("dt","dose_1","2026-10-01"),v("dt","dose_2","2026-10-20")],"dt",30,true,ctx).state,"review");
+});
+test("Histórico confirmado não duplica doses; dTpa atual independente",()=>{
+ const e=[v("dt",HISTORY_COMPLETE,"","realizada",{origem:"manual",observacao:"Cartão conferido"}),v("dt","dose_1","2025-01-01")];
+ assert.equal(assessVaccine(e,"dt",30,true,ctx).count,3);
+ assert.equal(assessVaccine(e,"dtpa",30,true,ctx).state,"review");
+ assert.equal(assessVaccine(e,"dtpa",19,true,ctx).state,"planned");
+ assert.equal(assessVaccine([v("dt",HISTORY_COMPLETE,"")],"dt",30,true,ctx).state,"review");
+});
+test("Dados desconhecidos, duplicados, futuros e PEC sem data não autorizam aplicação automática",()=>{
+ assert.equal(assessVaccine([],"hepatite_b",30,true,ctx).state,"review");
+ for(const entries of [[v("dt","dose_1","2026-10-01"),v("dt","dose_2","2026-10-01")],[v("dt","dose_1","2026-12-01")],[v("dt","dose_1","")],[v("dt","conforme_historico","2026-01-01")]])assert.equal(assessVaccine(entries,"dt",30,true,ctx).state,"review");
+ assert.equal(assessVaccine([v("dtpa","dose_gestacao_atual","","realizada",{origem:"pec"})],"dtpa",30,true,ctx).state,"review");
+});
+test("Pendências por fase: planejada/agendada não gera atraso; resultado alterado separado",()=>{
+ const cfg=[{codigo:"hepatite_b",nome:"HB",semanaInicio:null,condicaoAplicacao:"Histórico"}];
+ const one=[v("hepatite_b","dose_1","2026-11-15")];
+ assert.equal(pendingItems(cfg,one,30,"vaccine",true,ctx).length,0);
+ assert.equal(pendingItems(cfg,[],30,"vaccine",true,ctx).length,1);
+ assert.equal(pendingItems(cfg,[],30,"vaccine",false,ctx).length,0);
+ assert.equal(assessVaccine([...one,v("hepatite_b","dose_2","","agendada")],"hepatite_b",30,true,ctx).state,"scheduled");
+ assert.equal(alteredExamRecords([{codigo:"hiv_t1",status:"resultado_alterado"},{codigo:"hemograma_t1",status:"realizado"}]).length,1);
+ const cond={codigo:"coombs_t1",nome:"Coombs",semanaInicio:null,trimestre:1,condicaoAplicacao:"Rh negativo"};
+ assert.equal(pendingItems([cond],[],12,"exam",true).length,0);
+ assert.equal(pendingItems([cond],[{codigo:"coombs_t1",trimestre:1,status:"pendente"}],12,"exam",true).length,1);
+});

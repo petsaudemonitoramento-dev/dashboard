@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/security/request";
 import type { ClinicalRecord } from "@/components/cadastro-clinico/types";
-import { pendingItems, weeksFromDum } from "@/lib/clinical-pendencies";
+import { pendingItems, weeksFromDum, HISTORY_COMPLETE, alteredExamRecords } from "@/lib/clinical-pendencies";
 import { workspaceToday } from "@/lib/workspace-date";
 import { evaluateC3Coverage } from "@/lib/c3/coverage";
 import { PrintSummaryButton } from "@/components/cadastro-clinico/print-summary-button";
@@ -48,7 +48,7 @@ export default async function ClinicalBrief({searchParams}:{
  const weeks=weeksFromDum(r.gestacao.dum,workspaceToday(),r.gestacao.igSemanas??r.gestacao.igEcografiaSemanas);
  const active=!r.alta.ativa&&r.gestacao.situacao==="gestacao_em_curso"&&!r.gestacao.dataParto;
  const pendingExams=configError||weeks===null?null:pendingItems((configs??[]).map(c=>({codigo:c.codigo,nome:c.nome,trimestre:c.trimestre,semanaInicio:c.semana_inicio,semanaFim:c.semana_fim,condicaoAplicacao:c.condicao_aplicacao})),r.exames??[],weeks,"exam",active).length;
- const completeVaccines=(r.vacinas??[]).filter(v=>v.status==="realizada");
+ const completeVaccines=(r.vacinas??[]).filter(v=>v.status==="realizada"&&v.dose!==HISTORY_COMPLETE);
  return <div className={styles.page}>
    <div className={styles.toolbar}>
      <Link href={"/dashboard/perfil-gestante?gestante="+encodeURIComponent(id)} prefetch={false}>← Voltar ao perfil</Link>
@@ -76,7 +76,8 @@ export default async function ClinicalBrief({searchParams}:{
        </section>
        <section><h2>Para conferir</h2>
          <p><b>{pendingExams??"Não calculado"}</b> exames sugeridos para conferência nesta fase.</p>
-         <p><b>{completeVaccines.length}</b> vacina(s) registradas como realizadas.</p>
+         <p><b>{completeVaccines.length}</b> registro(s) de aplicação; não equivale a esquema completo.</p>
+         <p><b>{alteredExamRecords(r.exames??[]).length}</b> resultado(s) alterado(s) para conferir seguimento.</p>
          <p><b>{coverage.semInformacao}</b> práticas C3 sem informação relacionada.</p>
          <p>Registrar e conferir não equivale a cumprimento oficial do C3.</p>
        </section>

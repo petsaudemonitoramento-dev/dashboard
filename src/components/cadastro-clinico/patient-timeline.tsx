@@ -24,7 +24,7 @@ export function getClinicalTimeline(record:ClinicalRecord):Event[]{
      kind:"exame",origin:knownOrigin(e.origem)});
  }
  for(const v of record.vacinas||[]){
-   if(v.dataAplicacao)items.push({id:"vacina-"+(v.id||v.codigo+"-"+v.dose),date:v.dataAplicacao,
+   if(v.dataAplicacao&&v.dose!=="historico_esquema_completo")items.push({id:"vacina-"+(v.id||v.codigo+"-"+v.dose),date:v.dataAplicacao,
      title:v.nome+" · "+v.dose,kind:"vacina",origin:knownOrigin(v.origem)});
  }
  return items.sort((a,b)=>b.date.localeCompare(a.date));

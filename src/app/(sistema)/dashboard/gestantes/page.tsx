@@ -152,7 +152,7 @@ export default async function GestantesPage({
         for (let offset=0; offset<rows.length; offset+=50) {
           const batch = rows.slice(offset,offset+50).map(r=>r.gestante_id);
           const {data:details,error:detailsError} = await supabase.from("pec_gestantes")
-            .select("id,dum,situacao_acompanhamento,data_parto,alta_ativa,gestante_exames(codigo,trimestre,status),gestante_vacinas(codigo,dose,status)")
+            .select("id,dum,situacao_acompanhamento,data_parto,alta_ativa,gestante_exames(codigo,trimestre,status),gestante_vacinas(codigo,dose,status,data_aplicacao,observacao,origem)")
             .eq("profissional_responsavel_id",user.id).in("id",batch);
           if (detailsError) { logServerFailure("gestantes-pendencies-load",detailsError); continue; }
           for (const detail of details ?? []) {
@@ -162,7 +162,7 @@ export default async function GestantesPage({
             const active = !detail.alta_ativa && detail.situacao_acompanhamento !== "puerperio" && !detail.data_parto;
             const count = active && weeks === null ? null :
               pendingItems(exams,detail.gestante_exames ?? [],weeks,"exam",active).length +
-              pendingItems(vaccines,detail.gestante_vacinas ?? [],weeks,"vaccine",active).length;
+              pendingItems(vaccines,detail.gestante_vacinas ?? [],weeks,"vaccine",active,{today:workspaceToday(),dum:detail.dum}).length;
             pendingById.set(detail.id,{count,weeks});
           }
         }
