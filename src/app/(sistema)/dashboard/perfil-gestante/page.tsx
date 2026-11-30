@@ -30,6 +30,9 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
  const {data,error}=await supabase.rpc("profissionais_obter_gestante_clinica_v30",{p_gestante_id:id,p_exibir_identidade:true});
  if(error||!data){logServerFailure("patient-profile-open",error);return <ClinicalAccessError title="Perfil da gestante"/>;}
  const r=data as ClinicalRecord;
+ // The clinical observation formerly shown on the list remains accessible only
+ // after the same owner-checked RPC, with row-level security and no caching.
+ const observationResult=tab==="visao-geral"?await supabase.from("pec_gestantes").select("observacao").eq("id",id).eq("profissional_responsavel_id",user.id).maybeSingle():null;
  const g=r.gestacao,a=r.acompanhamento,i=r.identificacao;
  const weeks=weeksFromDum(g.dum,workspaceToday(),g.igSemanas??g.igEcografiaSemanas);
  const active=!r.alta.ativa&&g.situacao==="gestacao_em_curso"&&!g.dataParto;
@@ -58,6 +61,8 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
    {tab==="visao-geral"&&<>
      <h2>Acompanhamento atual</h2>
      <Fields items={[["Última consulta pré-natal",date(a.ultimaConsultaPreNatal)],["Pressão arterial",g.pressaoArterial],["Peso (kg)",g.pesoKg],["Altura (cm)",g.alturaCm],["Visitas no pré-natal",a.visitasPreNatal],["Atendimentos odontológicos",a.atendimentosOdontologicos]]}/>
+     {observationResult?.data?.observacao&&<><h2>Observação clínica registrada</h2><p className={styles.help}>{observationResult.data.observacao}</p></>}
+     {observationResult?.error&&<p className={styles.help}>Não foi possível consultar a observação clínica neste momento.</p>}
      <h2>Itens para conferência</h2>
      <p className={styles.help}>São alertas documentais, não prescrições nem comprovação oficial do C3. Não informado não significa não realizado.</p>
      {(!exams||!vaccines||weeks===null)?<p>Não foi possível calcular as pendências por fase.</p>:!active?<p>Acompanhamento pré-natal encerrado ou puerpério.</p>:<>

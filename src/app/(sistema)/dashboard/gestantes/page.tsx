@@ -66,23 +66,6 @@ function dateToIso(value: string | Date | null): string | null {
   return String(value).slice(0, 10);
 }
 
-function dateTimeToIso(value: string | Date): string {
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  return String(value);
-}
-
-function numberOrNull(value: number | string | null): number | null {
-  if (value === null || value === "") {
-    return null;
-  }
-
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 export default async function GestantesPage({
   searchParams,
 }: PageProps) {
@@ -181,30 +164,11 @@ gestantes = rows.map((row) => ({
         igSemanas: row.ig_semanas,
         igDias: row.ig_dias,
         dpp: dateToIso(row.dpp),
-        consultas: row.atendimentos_pre_natal,
-        consultasAte12Semanas: row.atendimentos_ate_12_semanas,
         ultimaConsulta: dateToIso(row.ultima_consulta_pre_natal),
-        atendimentosOdontologicos: row.atendimentos_odontologicos,
-        dtpa: row.dtpa,
-        pressaoArterial: row.pressao_arterial,
-        pesoKg: numberOrNull(row.peso_kg),
-        alturaCm: numberOrNull(row.altura_cm),
-        visitasPreNatal: row.visitas_pre_natal,
-        diasUltimaVisita: row.dias_ultima_visita,
-        exames: {
-          hivPrimeiro: row.exame_hiv_primeiro,
-          sifilisPrimeiro: row.exame_sifilis_primeiro,
-          hepatiteBPrimeiro: row.exame_hepatite_b_primeiro,
-          hepatiteCPrimeiro: row.exame_hepatite_c_primeiro,
-          hivTerceiro: row.exame_hiv_terceiro,
-          sifilisTerceiro: row.exame_sifilis_terceiro,
-        },
-        observacao: row.observacao,
         altaAtiva: row.alta_ativa,
         altaData: dateToIso(row.alta_data),
-        altaMotivo: row.alta_motivo,
+        altaMotivo: presentationMode?null:row.alta_motivo,
         pendencias: pendingById.get(row.gestante_id)?.count ?? null,
-        atualizadoEm: dateTimeToIso(row.atualizado_em),
         proximoAtendimento: presentationMode?null:nextById.get(row.gestante_id)??null,
         agendaConsultada: !presentationMode&&!plannedError&&(planned?.length??0)<500,
       }));
@@ -232,7 +196,7 @@ return (
         <p>GESTÁRIO APS · ACOMPANHAMENTO</p>
         <h1>Minhas gestantes</h1>
         <span>
-          Consulte os dados essenciais e abra o perfil individual para acompanhar todo o histórico.
+          Consulte as informações essenciais de cada gestante e abra o perfil completo para detalhes e atualizações.
         </span>
       </section>
 
