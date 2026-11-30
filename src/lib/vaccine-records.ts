@@ -8,7 +8,7 @@ export function vaccineKey(item: Pick<VaccineItem,"codigo"|"dose">):string {
   return JSON.stringify([item.codigo,item.dose]);
 }
 export function vaccineDoseLabel(dose:string):string {
-  const labels:Record<string,string>={dose_1:"1ª dose",dose_2:"2ª dose",dose_3:"3ª dose",dose_gestacao_atual:"Gestação atual",conforme_historico:"Histórico anterior / dose não discriminada",dose_unica:"Dose única registrada",historico_esquema_completo:"Esquema anterior completo — confirmação profissional"};
+  const labels:Record<string,string>={dose_1:"1ª dose",dose_2:"2ª dose",dose_3:"3ª dose",dose_gestacao_atual:"Gestação atual",conforme_historico:"Histórico anterior / dose não discriminada",dose_unica:"Dose única registrada",historico_esquema_completo:"Esquema anterior completo — confirmação profissional",dose_temporada_atual:"Vacina da temporada atual",ultima_dose_anterior:"Última dose anterior à gestação"};
   return labels[dose]??dose;
 }
 function empty(config:VaccineConfig,dose:string):VaccineItem {
@@ -29,6 +29,10 @@ export function expandVaccineRecords(configs:VaccineConfig[],entries:VaccineItem
       }
       result.push(normalized(existing.find(e=>e.dose===historyDose)??empty(c,historyDose)));
       result.push(...existing.filter(e=>e.dose!==historyDose&&!seriesSlots.some(slot=>slot===e.dose)).map(normalized));
+    } else if(["dtpa","vvsr","covid_19","influenza"].includes(c.codigo)){
+      const slots=c.codigo==="covid_19"?["ultima_dose_anterior","dose_gestacao_atual"]:c.codigo==="influenza"?["dose_temporada_atual"]:["dose_gestacao_atual"];
+      result.push(...slots.map(dose=>normalized(existing.find(e=>e.dose===dose)??empty(c,dose))));
+      result.push(...existing.filter(e=>!slots.includes(e.dose)).map(normalized));
     } else {
       if(existing.length)result.push(...existing.map(normalized));
       else result.push(empty(c,["dtpa","vvsr"].includes(c.codigo)?"dose_gestacao_atual":"conforme_historico"));

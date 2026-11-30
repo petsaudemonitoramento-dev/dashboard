@@ -53,3 +53,17 @@ test("Três dT anteriores e dTpa atual não geram quarta dose nem esquema incomp
  assert.equal(assessVaccine(entries,"dt",30,true,ctx).count,3);
  assert.equal(assessVaccine(entries,"dtpa",30,true,ctx).state,"complete");
 });
+
+test("VVSR respeita 28 semanas; aplicação antecipada exige revisão e não nova dose",()=>{
+ const before={today:"2026-11-12",dum:"2026-05-01"};
+ assert.equal(assessVaccine([],"vvsr",27,true,before).state,"planned");
+ assert.equal(assessVaccine([v("vvsr","dose_gestacao_atual","2026-11-12")],"vvsr",30,true,ctx).state,"review");
+ assert.equal(assessVaccine([v("vvsr","dose_gestacao_atual","2026-11-13")],"vvsr",30,true,ctx).state,"complete");
+});
+test("Covid e influenza distinguem gestação, intervalo e temporada",()=>{
+ assert.equal(assessVaccine([v("covid_19","ultima_dose_anterior","2026-04-30")],"covid_19",26,true,{...ctx,today:"2026-10-01"}).state,"planned");
+ assert.equal(assessVaccine([v("covid_19","ultima_dose_anterior","2026-04-30"),v("covid_19","dose_gestacao_atual","2026-10-01")],"covid_19",30,true,ctx).state,"review");
+ assert.equal(assessVaccine([v("covid_19","ultima_dose_anterior","2026-04-30"),v("covid_19","dose_gestacao_atual","2026-10-30")],"covid_19",30,true,ctx).state,"complete");
+ assert.equal(assessVaccine([v("influenza","conforme_historico","2025-05-01")],"influenza",30,true,ctx).state,"review");
+ assert.equal(assessVaccine([v("influenza","dose_temporada_atual","2026-05-01","realizada",{origem:"manual",observacao:"Temporada 2026, cartão conferido"})],"influenza",30,true,ctx).state,"complete");
+});

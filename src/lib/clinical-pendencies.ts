@@ -24,6 +24,44 @@ export function assessVaccine(entries:Entry[],code:string,weeks:number|null,acti
   const result=(state:VaccineAssessment["state"],count:number,message:string,dates?:{nextRecommended:string;nextMinimum:string}):VaccineAssessment=>({state,count,message,...dates});
   const now=utcDate(ctx.today),dum=utcDate(ctx.dum);
   const current=entries.filter(v=>v.codigo===code);
+  if(code==="influenza"){
+    if(!active)return result("not_applicable",0,"Conferir vacinação no puerpério, se necessário, até 45 dias após o parto.");
+    const r=current.find(v=>v.dose==="dose_temporada_atual");
+    if(r?.status==="nao_se_aplica")return result("not_applicable",0,"Situação registrada pela profissional.");
+    if(r?.status==="agendada")return result("scheduled",0,"Conferir agendamento da vacina da temporada.");
+    if(r?.status==="realizada"&&doseDate(r)!==null&&now!==null&&doseDate(r)!<=now&&r.observacao?.trim()&&r.origem==="manual")return result("complete",1,"Vacina da temporada confirmada documentalmente pela profissional. Conferir calendário local.");
+    return result("review",0,"Conferir vacina da temporada vigente. Registro de outro ano ou sem identificação da temporada não confirma a situação atual.");
+  }
+  if(code==="covid_19"){
+    const r=current.find(v=>v.dose==="dose_gestacao_atual");
+    const prior=current.filter(v=>v.dose==="ultima_dose_anterior"&&v.status==="realizada");
+    const previous=prior.length===1?doseDate(prior[0]):null;
+    if(r?.status==="nao_se_aplica")return result("not_applicable",0,"Situação registrada pela profissional.");
+    if(r?.status==="realizada"){
+      const d=doseDate(r);
+      if(d===null||now===null||dum===null||d<dum||d>now||(previous!==null&&d<months(previous,6)))return result("review",0,"Conferir vínculo com a gestação atual e intervalo mínimo de 6 meses da última dose; não presumir reaplicação.");
+      return result("complete",1,"Aplicação registrada nesta gestação. Conferir histórico anterior e intervalo mínimo de 6 meses.");
+    }
+    if(!active)return result("not_applicable",0,"Conferir calendário e situação vacinal no puerpério.");
+    if(r?.status==="agendada")return result("scheduled",0,"Conferir agendamento e intervalo mínimo.");
+    if(previous!==null&&now!==null&&previous<=now&&now<months(previous,6)){
+      const date=iso(months(previous,6));
+      return result("planned",0,"Intervalo de referência de 6 meses ainda não atingido.",{nextRecommended:date,nextMinimum:date});
+    }
+    return result("review",0,"Conferir dose da gestação atual e intervalo de 6 meses da última dose; dados ausentes não autorizam aplicação automática.");
+  }
+  if(code==="vvsr"){
+    const r=current.find(v=>v.dose==="dose_gestacao_atual");
+    if(r?.status==="realizada"){
+      const d=doseDate(r);
+      if(d!==null&&now!==null&&dum!==null&&d<=now&&d>=dum+196*DAY)return result("complete",1,"Aplicação datada a partir da 28ª semana pela DUM. Conferir evidência.");
+      return result("review",0,"Conferir data e gestação de referência. Se aplicada antes da 28ª semana, não presumir necessidade de nova dose.");
+    }
+    if(r?.status==="nao_se_aplica"||!active)return result("not_applicable",0,"Fora da fase ou situação registrada pela profissional.");
+    if(weeks===null||weeks<28)return result("planned",0,"Conferir VVSR a partir da 28ª semana.");
+    if(r?.status==="agendada")return result("scheduled",0,"Conferir agendamento.");
+    return result("review",0,"Conferir registro de VVSR desta gestação.");
+  }
   if(code==="dtpa"){
     const records=current.filter(v=>v.dose==="dose_gestacao_atual");
     if(records.length>1)return result("review",0,"Há registros conflitantes de dTpa na gestação atual.");
@@ -95,7 +133,7 @@ export function pendingItems<T extends PendingConfig>(
   const trimesterStart = (t?: number) => t === 3 ? 28 : t === 2 ? 14 : 0;
   return configs.filter(c => {
     const status = byKey.get(kind === "exam" ? c.codigo + ":" + c.trimestre : c.codigo);
-    if(kind==="vaccine"&&context&&["dt","hepatite_b","dtpa"].includes(c.codigo)){
+    if(kind==="vaccine"&&context&&["dt","hepatite_b","dtpa","vvsr","influenza","covid_19"].includes(c.codigo)){
       const assessment=assessVaccine(entries,c.codigo,weeks,prenatalActive,context);
       return assessment.state==="review"||assessment.state==="due";
     }

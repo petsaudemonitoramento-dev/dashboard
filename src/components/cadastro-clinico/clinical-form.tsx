@@ -2139,7 +2139,7 @@ export function ClinicalForm({
 
             <div className={styles.vaccineList}>
               <p>Registre as aplicações individualmente ou confirme o esquema anterior completo após conferência documental. A dTpa da gestação atual pode compor o esquema básico; não registre a mesma aplicação também como dT.</p>
-              {["hepatite_b","dt","dtpa"].map(codigo => { const p = assessVaccine(record.vacinas,codigo,currentWeeks,prenatalActive,{today,dum:record.gestacao.dum}); return <div key={codigo} className={styles.contextBar}><div><p><strong>{codigo==="hepatite_b"?"Hepatite B":codigo==="dt"?"Difteria e tétano (dT/dTpa)":"dTpa da gestação atual"} · {p.count}/{codigo==="dtpa"?1:3}</strong><small>{vaccineStateLabel[p.state]} — {p.message}</small>{p.nextRecommended&&<small>Referência recomendada: {p.nextRecommended.split("-").reverse().join("/")} · mínima: {p.nextMinimum?.split("-").reverse().join("/")}</small>}</p></div></div>; })}
+              {["hepatite_b","dt","dtpa","influenza","covid_19","vvsr"].map(codigo => { const p = assessVaccine(record.vacinas,codigo,currentWeeks,prenatalActive,{today,dum:record.gestacao.dum}); return <div key={codigo} className={styles.contextBar}><div><p><strong>{codigo==="hepatite_b"?"Hepatite B":codigo==="dt"?"Difteria e tétano (dT/dTpa)":codigo==="dtpa"?"dTpa da gestação atual":codigo==="influenza"?"Influenza — temporada":codigo==="covid_19"?"Covid-19":"VVSR"} · {p.count}/{seriesCodes.has(codigo)?3:1}</strong><small>{vaccineStateLabel[p.state]} — {p.message}</small>{p.nextRecommended&&<small>Referência recomendada: {p.nextRecommended.split("-").reverse().join("/")} · mínima: {p.nextMinimum?.split("-").reverse().join("/")}</small>}</p></div></div>; })}
               {record.vacinas.map((item,index) => {
                 const config = data.vaccineConfigs.find(
                   (candidate) =>
@@ -2250,7 +2250,7 @@ export function ClinicalForm({
                       </Field>
 
                       </>}
-                      <Field label={item.dose===historyDose?"Fonte conferida (cartão, prontuário ou registro oficial)":"Observação"}>
+                      <Field label={item.dose===historyDose?"Fonte conferida (cartão, prontuário ou registro oficial)":item.dose==="dose_temporada_atual"?"Temporada e fonte conferida":"Observação"}>
                         <input
                           type="text"
                           value={item.observacao}
