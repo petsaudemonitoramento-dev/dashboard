@@ -15,3 +15,12 @@ export function validRecordedDate(value: string, now = new Date(), allowBrazilia
   const date = parseCivilDate(value, allowBrazilian);
   return date !== null && date <= todayCivil(now);
 }
+
+// A stale due date requests manual review, never implies discharge or absence of care.
+export function historicalDppNeedsReview(value: string | null, now = new Date()): boolean {
+  const date = value ? parseCivilDate(value) : null;
+  if (!date) return false;
+  const today = todayCivil(now);
+  const threshold = `${Number(today.slice(0, 4)) - 2}${today.slice(4)}`;
+  return date < threshold;
+}
