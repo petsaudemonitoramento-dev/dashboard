@@ -10,7 +10,6 @@ import { pendingItems, weeksFromDum, assessVaccine, vaccineStateLabel, alteredEx
 import { vaccineDoseLabel, vaccineKey } from "@/lib/vaccine-records";
 import { workspaceToday } from "@/lib/workspace-date";
 import { gestationalProgress } from "@/lib/gestational-progress";
-import { recordedRisk } from "@/lib/recorded-risk";
 import styles from "./profile.module.css";
 export const dynamic="force-dynamic";
 export const revalidate=0;
@@ -40,7 +39,6 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
  const weeks=weeksFromDum(g.dum,today,g.igSemanas??g.igEcografiaSemanas);
  const active=!r.alta.ativa&&g.situacao==="gestacao_em_curso"&&!g.dataParto;
  const progress=gestationalProgress(g,today,active);
- const risk=recordedRisk(g.riscoGestacional);
  const base="/dashboard/perfil-gestante?gestante="+encodeURIComponent(id);
  const edit=(section:string,code?:string,t?:number)=>"/dashboard/cadastro-clinico?gestante="+encodeURIComponent(id)+"&origem=perfil&aba="+section+(code?"&alvo="+encodeURIComponent(code):"")+(t?"&trimestre="+t:"");
  const editTab=["identificacao","gestacao","consultas","exames","vacinas","alta"].includes(tab)?tab:"gestacao";
@@ -53,13 +51,12 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
    <Link className={styles.back} href="/dashboard/gestantes" prefetch={false}><ArrowLeft size={17}/> Voltar para Minhas gestantes</Link>
    <header className={styles.header}>
      <div className={styles.identity}><div className={styles.avatar}><UserRound size={25}/></div><div><p>GESTÁRIO APS · PERFIL INDIVIDUAL</p><h1>{i.nome||r.codigo||"Gestante"}</h1><small>{r.ubsNome} · Microárea {val(r.microareaCodigo)} · {status}</small></div></div>
-     <div className={styles.actions}><Link className={styles.secondary} href={"/dashboard/resumo-gestante?gestante="+encodeURIComponent(id)} prefetch={false}>Resumo para atendimento</Link><Link className={styles.primary} href={edit(editTab)} prefetch={false}><FilePenLine size={17}/> Atualizar ficha</Link></div>
+     <div className={styles.actions}>
+       <Link className={styles.riskAction} href={"/dashboard/classificacao-risco?gestante="+encodeURIComponent(id)} prefetch={false}><HeartPulse size={19} aria-hidden="true"/> Realizar classificação de risco</Link>
+       <Link className={styles.secondary} href={edit(editTab)} prefetch={false}><FilePenLine size={17}/> Atualizar ficha</Link>
+       <Link className={styles.secondary} href={"/dashboard/resumo-gestante?gestante="+encodeURIComponent(id)} prefetch={false}>Resumo para atendimento</Link>
+     </div>
    </header>
-   <section className={styles.riskHighlight} data-risk={risk.tone} aria-label="Classificação de risco registrada">
-     <div className={styles.riskMark}><HeartPulse size={23} aria-hidden="true"/></div>
-     <div className={styles.riskCopy}><span>Classificação de risco gestacional</span><strong>{risk.label}</strong><small>Classificação registrada na ficha</small></div>
-     <Link className={styles.riskAction} href={"/dashboard/classificacao-risco?gestante="+encodeURIComponent(id)} prefetch={false}>Conferir classificação <span aria-hidden="true">→</span></Link>
-   </section>
    <section className={styles.progressPanel} aria-label="Evolução da gestação">
      <div className={styles.progressHeading}><Baby size={19}/><h2>Evolução da gestação</h2></div>
      <div className={styles.progressMetrics}>
@@ -75,6 +72,7 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
      {!active&&<p className={styles.progressNote}>Régua de evolução disponível apenas durante o acompanhamento pré-natal ativo.</p>}
    </section>
    <div className={`${styles.metrics} ${styles.progressContext}`}>
+    <div><HeartPulse size={19}/><span>Risco registrado</span><strong>{val(g.riscoGestacional)}</strong></div>
     <div><ClipboardList size={19}/><span>Consultas pré-natais</span><strong>{val(a.atendimentosPreNatal)}</strong></div>
    </div>
    <nav className={styles.tabs} aria-label="Seções do perfil">{tabs.map(([key,label])=><Link key={key} aria-current={tab===key?"page":undefined} className={tab===key?styles.selected:undefined} href={base+"&aba="+key} prefetch={false}>{label}</Link>)}</nav>

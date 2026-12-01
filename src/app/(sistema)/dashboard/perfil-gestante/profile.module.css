@@ -53,17 +53,8 @@
 .progressContext{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:440px){.progressPanel{padding:14px;gap:12px}.progressMetrics{gap:12px}.progressMetrics span,.progressTicks{font-size:11px}.progressMetrics strong{font-size:21px}.progressMetrics small{font-size:11px}}
 
-/* V4: recorded risk is visible above the gestational ruler on every tab. */
-.riskHighlight{--risk-strong:#52506b;--risk-bg:#f3f2f7;--risk-border:#b9b6c6;display:flex;gap:13px;align-items:center;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--risk-border);border-left:5px solid var(--risk-strong);border-radius:12px;background:var(--risk-bg);color:var(--risk-strong)}
-.riskHighlight[data-risk="high"]{--risk-strong:#a51f36;--risk-bg:#fff1f3;--risk-border:#d9a4ad}
-.riskHighlight[data-risk="intermediate"]{--risk-strong:#8a4b05;--risk-bg:#fff4e2;--risk-border:#dab47d}
-.riskHighlight[data-risk="habitual"]{--risk-strong:#126b42;--risk-bg:#edf8f2;--risk-border:#9fcbb4}
-.riskMark{display:grid;place-items:center;width:46px;height:46px;border-radius:11px;background:var(--risk-strong);color:#fff;flex:none}
-.riskCopy{display:grid;gap:3px;flex:1;min-width:0}
-.riskCopy span{font-size:12px;font-weight:700}
-.riskCopy strong{font-size:21px;line-height:1.25;overflow-wrap:anywhere;font-weight:800}
-.riskCopy small{font-size:11px;line-height:1.4}
-.riskAction{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:9px 13px;border:1px solid var(--risk-strong);background:var(--risk-strong);color:#fff;border-radius:9px;font-size:12px;font-weight:750;text-decoration:none}
-.riskAction:hover{text-decoration:underline}
-.progressContext{grid-template-columns:minmax(0,1fr)}
-@media(max-width:550px){.riskHighlight{gap:10px;padding:12px}.riskCopy strong{font-size:18px}.riskAction{width:100%}}
+/* Primary clinical action, distinct from the recorded risk indicator. */
+.riskAction{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:11px 16px;border:1px solid #472ab5;border-radius:10px;background:#472ab5;color:#fff;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 2px 5px #21184f16}
+.riskAction:hover{background:#35208d;border-color:#35208d}
+.riskAction svg{flex:none}
+@media(max-width:650px){.actions{width:100%}.riskAction{flex:1 1 100%;justify-content:center}}

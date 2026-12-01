@@ -1138,12 +1138,3 @@
 .compactCard a:focus-visible,.compactCard button:focus-visible{outline:3px solid #7a4ee0;outline-offset:2px}
 @media(max-width:730px){.grid{grid-template-columns:minmax(0,1fr)}}
 @container(max-width:300px){.compactCard .cardHeader,.compactBody{padding-inline:10px}.compactFooter{padding-inline:10px}.compactMetrics>div{padding:8px}.compactMetrics dd{font-size:13px}}
-
-/* Stronger status emphasis without increasing the size of compact cards. */
-.compactCard.risk_high{--risk-accent:#a51f36;--risk-ink:#a51f36}
-.compactCard.risk_intermediate{--risk-accent:#8a4b05;--risk-ink:#8a4b05}
-.compactCard.risk_habitual{--risk-accent:#126b42;--risk-ink:#126b42}
-.compactCard.risk_neutral{--risk-accent:#52506b;--risk-ink:#52506b}
-.compactCard .riskLine{height:5px}
-.compactCard .compactMeta .riskBadge{display:inline-flex;align-items:center;gap:6px;background:var(--risk-accent);color:#fff;border-color:var(--risk-accent);font-size:12px;font-weight:800;padding:7px 11px;line-height:1.35}
-.compactCard .compactMeta .riskBadge svg{flex:none}
