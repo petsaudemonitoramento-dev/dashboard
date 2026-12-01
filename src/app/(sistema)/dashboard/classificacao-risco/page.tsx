@@ -16,6 +16,7 @@ const INSTRUMENT_VERSION =
 type PageProps = {
   searchParams: Promise<{
     gestante?: string | string[];
+    origem?: string | string[];
   }>;
 };
 
@@ -329,7 +330,7 @@ export default async function ClassificacaoRiscoPage({ searchParams }: PageProps
         <h1>Classificação de risco gestacional</h1>
         <span>Instrumento oficial da Paraíba — versão outubro de 2024.</span>
       </section>
-      <RiskClassificationForm data={pageData} />
+      <RiskClassificationForm data={pageData} fromRegistration={params.origem==="cadastro"&&Boolean(patient)} />
     </>
   );
 }

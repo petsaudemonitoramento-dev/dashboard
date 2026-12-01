@@ -66,23 +66,6 @@ function dateToIso(value: string | Date | null): string | null {
   return String(value).slice(0, 10);
 }
 
-function dateTimeToIso(value: string | Date): string {
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  return String(value);
-}
-
-function numberOrNull(value: number | string | null): number | null {
-  if (value === null || value === "") {
-    return null;
-  }
-
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 export default async function GestantesPage({
   searchParams,
 }: PageProps) {
@@ -152,17 +135,17 @@ export default async function GestantesPage({
         for (let offset=0; offset<rows.length; offset+=50) {
           const batch = rows.slice(offset,offset+50).map(r=>r.gestante_id);
           const {data:details,error:detailsError} = await supabase.from("pec_gestantes")
-            .select("id,dum,situacao_acompanhamento,data_parto,alta_ativa,gestante_exames(codigo,trimestre,status),gestante_vacinas(codigo,status)")
+            .select("id,dum,ig_ecografia_semanas,situacao_acompanhamento,data_parto,alta_ativa,gestante_exames(codigo,trimestre,status),gestante_vacinas(codigo,dose,status,data_aplicacao,observacao,origem)")
             .eq("profissional_responsavel_id",user.id).in("id",batch);
           if (detailsError) { logServerFailure("gestantes-pendencies-load",detailsError); continue; }
           for (const detail of details ?? []) {
             const row = rowsById.get(detail.id);
             if (!row) continue;
-            const weeks = weeksFromDum(detail.dum,workspaceToday(),row.ig_semanas);
+            const weeks = weeksFromDum(detail.dum,workspaceToday(),row.ig_semanas??detail.ig_ecografia_semanas);
             const active = !detail.alta_ativa && detail.situacao_acompanhamento !== "puerperio" && !detail.data_parto;
             const count = active && weeks === null ? null :
               pendingItems(exams,detail.gestante_exames ?? [],weeks,"exam",active).length +
-              pendingItems(vaccines,detail.gestante_vacinas ?? [],weeks,"vaccine",active).length;
+              pendingItems(vaccines,detail.gestante_vacinas ?? [],weeks,"vaccine",active,{today:workspaceToday(),dum:detail.dum}).length;
             pendingById.set(detail.id,{count,weeks});
           }
         }
@@ -181,30 +164,11 @@ gestantes = rows.map((row) => ({
         igSemanas: row.ig_semanas,
         igDias: row.ig_dias,
         dpp: dateToIso(row.dpp),
-        consultas: row.atendimentos_pre_natal,
-        consultasAte12Semanas: row.atendimentos_ate_12_semanas,
         ultimaConsulta: dateToIso(row.ultima_consulta_pre_natal),
-        atendimentosOdontologicos: row.atendimentos_odontologicos,
-        dtpa: row.dtpa,
-        pressaoArterial: row.pressao_arterial,
-        pesoKg: numberOrNull(row.peso_kg),
-        alturaCm: numberOrNull(row.altura_cm),
-        visitasPreNatal: row.visitas_pre_natal,
-        diasUltimaVisita: row.dias_ultima_visita,
-        exames: {
-          hivPrimeiro: row.exame_hiv_primeiro,
-          sifilisPrimeiro: row.exame_sifilis_primeiro,
-          hepatiteBPrimeiro: row.exame_hepatite_b_primeiro,
-          hepatiteCPrimeiro: row.exame_hepatite_c_primeiro,
-          hivTerceiro: row.exame_hiv_terceiro,
-          sifilisTerceiro: row.exame_sifilis_terceiro,
-        },
-        observacao: row.observacao,
         altaAtiva: row.alta_ativa,
         altaData: dateToIso(row.alta_data),
-        altaMotivo: row.alta_motivo,
+        altaMotivo: presentationMode?null:row.alta_motivo,
         pendencias: pendingById.get(row.gestante_id)?.count ?? null,
-        atualizadoEm: dateTimeToIso(row.atualizado_em),
         proximoAtendimento: presentationMode?null:nextById.get(row.gestante_id)??null,
         agendaConsultada: !presentationMode&&!plannedError&&(planned?.length??0)<500,
       }));
@@ -232,7 +196,7 @@ return (
         <p>GESTÁRIO APS · ACOMPANHAMENTO</p>
         <h1>Minhas gestantes</h1>
         <span>
-          Acompanhe cada ficha com os dados essenciais à vista, sem precisar abrir várias telas.
+          Consulte as informações essenciais de cada gestante e abra o perfil completo para detalhes e atualizações.
         </span>
       </section>
 

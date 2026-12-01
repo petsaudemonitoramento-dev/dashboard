@@ -91,3 +91,7 @@
 .spin { animation:spin 1s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
 @media(max-width:1180px){ .layout{grid-template-columns:1fr}.scoreColumn{position:static;grid-row:1}.scoreCard{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px}.scoreCard h2,.scoreCard .scoreNumber,.scoreCard .classification{margin:0}.scoreCard dl,.scoreCard p,.scoreCard>small{grid-column:1/-1}.minimalGrid{grid-template-columns:repeat(2,1fr)}.measureCard{grid-template-columns:repeat(2,1fr)}.trimesterSelector{align-items:flex-start;flex-direction:column}.trimesterSelector small{margin-left:0}}
 @media(max-width:720px){ .auditStrip,.ubsEditor,.minimalGrid,.measureCard{grid-template-columns:1fr}.riskRow{grid-template-columns:48px 48px 48px minmax(250px,1fr) 55px}.scoreColumn .saveButton{display:none}.mobileSave{display:block}.contextIdentity h2{font-size:17px}.sourcePopover{right:auto;left:0}.trimesterSelector>div{width:100%}.trimesterSelector button{flex:1}}
+
+.registrationStep{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:#f4effd;border:1px solid #d7c8f2;border-radius:12px;color:#5128aa}
+.registrationStep strong{font-size:14px}.registrationStep p{font-size:12px;line-height:1.5;margin:4px 0 0}.registrationStep a{font-size:12px;font-weight:700;text-decoration:underline}
+.resultCard a.finishProfile{background:#472ab5;color:#fff;border:1px solid #472ab5;border-radius:9px;min-height:44px;padding:10px 12px;font-weight:750;text-align:center}

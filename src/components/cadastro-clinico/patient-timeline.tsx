@@ -24,15 +24,16 @@ export function getClinicalTimeline(record:ClinicalRecord):Event[]{
      kind:"exame",origin:knownOrigin(e.origem)});
  }
  for(const v of record.vacinas||[]){
-   if(v.dataAplicacao)items.push({id:"vacina-"+v.codigo,date:v.dataAplicacao,
-     title:v.nome,kind:"vacina",origin:knownOrigin(v.origem)});
+   if(v.dataAplicacao&&v.dose!=="historico_esquema_completo")items.push({id:"vacina-"+(v.id||v.codigo+"-"+v.dose),date:v.dataAplicacao,
+     title:v.nome+" · "+v.dose,kind:"vacina",origin:knownOrigin(v.origem)});
  }
- return items.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,20);
+ return items.sort((a,b)=>b.date.localeCompare(a.date));
 }
-export function PatientTimeline({record}:{record:ClinicalRecord}){
- const items=getClinicalTimeline(record);
+export function PatientTimeline({record,expanded=false}:{record:ClinicalRecord;expanded?:boolean}){
+ const allItems=getClinicalTimeline(record);
+ const items=expanded?allItems:allItems.slice(0,20);
  const a=record.acompanhamento;
- return <details className={styles.box}>
+ return <details className={styles.box} open={expanded||undefined}>
    <summary><span><CalendarDays size={19}/><strong>Linha do tempo da gestação</strong></span>
      <small>{items.length?String(items.length)+" eventos com data":"Sem eventos datados"}</small></summary>
    <p className={styles.help}>Somente registros com data conhecida aparecem na linha do tempo.

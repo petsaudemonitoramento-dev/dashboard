@@ -90,8 +90,10 @@ export function sanitizeClinicalPayload(
     ? raw.exames.slice(0, 300)
     : [];
   const vacinasRaw = Array.isArray(raw.vacinas)
-    ? raw.vacinas.slice(0, 100)
+    ? raw.vacinas
     : [];
+  if(vacinasRaw.length>100)throw new Error("Quantidade de registros vacinais excedida.");
+  const vaccineKeys=new Set<string>();
 
   const id = raw.id ? uuidValue(raw.id) : "";
   const ubsId = uuidValue(raw.ubsId, true);
@@ -275,12 +277,25 @@ export function sanitizeClinicalPayload(
     }),
     vacinas: vacinasRaw.map((entry) => {
       const item = objectValue(entry);
+      const codigo=stringValue(item.codigo,80,false);
+      const dose=stringValue(item.dose,80)||"dose_unica";
+      const status=stringValue(item.status,40)||"nao_informado";
+      const key=JSON.stringify([codigo,dose]);
+      if(vaccineKeys.has(key))throw new Error("Dose duplicada.");
+      vaccineKeys.add(key);
+      if(!["nao_informado","pendente","agendada","realizada","nao_se_aplica"].includes(status))throw new Error("Situação vacinal inválida.");
+      const application=dateValue(item.dataAplicacao);
+      if(application){
+        const n=Date.parse(application+"T00:00:00Z");
+        if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,10)!==application)throw new Error("Data vacinal inválida.");
+      }
+      if(dose==="historico_esquema_completo"&&(!["dt","hepatite_b"].includes(codigo)||!["nao_informado","realizada"].includes(status)||application|| (status==="realizada"&&!stringValue(item.observacao,1000))))throw new Error("Confirmação do histórico inválida.");
       return {
-        codigo: stringValue(item.codigo, 80, false),
+        codigo,
         nome: stringValue(item.nome, 160, false),
-        status: stringValue(item.status, 40),
-        dose: stringValue(item.dose, 80),
-        dataAplicacao: dateValue(item.dataAplicacao),
+        status,
+        dose,
+        dataAplicacao: application,
         lote: stringValue(item.lote, 120),
         unidadeAplicadora: stringValue(
           item.unidadeAplicadora,

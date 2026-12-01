@@ -173,7 +173,7 @@ function FactorTable({
   );
 }
 
-export function RiskClassificationForm({ data }: { data: RiskPageData }) {
+export function RiskClassificationForm({ data,fromRegistration=false }: { data: RiskPageData;fromRegistration?:boolean }) {
   const initialWeeks = data.patient?.igSemanas ?? null;
   const [trimester, setTrimester] = useState<1 | 2 | 3>(trimesterFromWeeks(initialWeeks));
   const [selected, setSelected] = useState(() => new Set(data.prefilled.map((item) => item.codigo)));
@@ -300,6 +300,7 @@ export function RiskClassificationForm({ data }: { data: RiskPageData }) {
   return (
     <div className={styles.layout}>
       <main className={styles.mainColumn}>
+        {fromRegistration&&data.patient&&!result&&<section className={styles.registrationStep}><div><strong>Etapa 2 de 2 — Classificação de risco</strong><p>Cadastro salvo. Confira os dados e os fatores de risco antes de finalizar.</p></div><Link href={`/dashboard/perfil-gestante?gestante=${encodeURIComponent(data.patient.id)}`}>Classificar depois</Link></section>}
         <section className={styles.contextCard}>
           <div className={styles.contextIdentity}>
             <div className={styles.contextIcon}>{data.patient ? <HeartPulse size={23} /> : <UserRoundPlus size={23} />}</div>
@@ -401,7 +402,8 @@ export function RiskClassificationForm({ data }: { data: RiskPageData }) {
             <div><h3>Classificação salva</h3><p>{result.classificacao} · {result.score} pontos</p></div>
             <a href={`/api/classificacao-risco/${result.classificacaoId}/pdf?modo=color`}><FileText size={16} />PDF colorido<Download size={14} /></a>
             <a href={`/api/classificacao-risco/${result.classificacaoId}/pdf?modo=pb`}><FileText size={16} />PDF preto e branco<Download size={14} /></a>
-            <Link href={`/dashboard/cadastro-clinico?gestante=${result.gestanteId}`}>Complementar cadastro clínico</Link>
+            <Link className={styles.finishProfile} href={`/dashboard/perfil-gestante?gestante=${encodeURIComponent(result.gestanteId)}`}>{fromRegistration?"Concluir e abrir perfil":"Voltar ao perfil da gestante"}</Link>
+            {!fromRegistration&&<Link href={`/dashboard/cadastro-clinico?gestante=${encodeURIComponent(result.gestanteId)}`}>Complementar cadastro clínico</Link>}
           </section>
         )}
       </aside>

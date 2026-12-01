@@ -39,7 +39,9 @@ import type {
 import styles from "./clinical-form.module.css";
 import c3styles from "./c3-coverage.module.css";
 import { evaluateC3Coverage } from "@/lib/c3/coverage";
-import { pendingItems, weeksFromDum } from "@/lib/clinical-pendencies";
+import { c3Destination } from "@/lib/c3/destinations";
+import { pendingItems, weeksFromDum, assessVaccine, vaccineStateLabel, alteredExamRecords, examDocumentationLabel, examChanges } from "@/lib/clinical-pendencies";
+import { expandVaccineRecords, vaccineKey, vaccineDoseLabel, vaccineChanges, seriesCodes, historyDose } from "@/lib/vaccine-records";
 import { workspaceToday } from "@/lib/workspace-date";
 import { PatientTimeline } from "./patient-timeline";
 import quickStyles from "./quick-actions.module.css";
@@ -78,9 +80,19 @@ const vaccineStatuses = [
   ["nao_informado", "Não informado"],
   ["pendente", "Pendente"],
   ["agendada", "Agendada"],
-  ["realizada", "Realizada"],
+  ["realizada", "Aplicada"],
   ["nao_se_aplica", "Não se aplica"],
 ] as const;
+
+function QuickStatus<T extends string>({name,label,value,options,onChange}:{name:string;label:string;value:T;options:ReadonlyArray<readonly [T,string]>;onChange:(v:T)=>void}) {
+  return <fieldset className={styles.quickStatus}>
+    <legend>{label}</legend>
+    <div className={styles.quickChoices}>{options.map(([code,text])=><label key={code} className={styles.quickChoice}>
+      <input type="radio" name={name} value={code} checked={value===code} onChange={()=>onChange(code)}/>
+      <span>{text}</span>
+    </label>)}</div>
+  </fieldset>;
+}
 
 function dateValue(value: unknown): string {
   if (!value) {
@@ -201,48 +213,8 @@ function normalizeRecord(
       })),
   ];
 
-  const currentVaccineMap = new Map(
-    (base.vacinas ?? []).map((item) => [item.codigo, item])
-  );
-
-  const configuredVaccines: VaccineItem[] =
-    data.vaccineConfigs.map((config) => {
-      const existing = currentVaccineMap.get(config.codigo);
-
-      return {
-        id: existing?.id,
-        codigo: config.codigo,
-        nome: config.nome,
-        status: existing?.status ?? "nao_informado",
-        dose:
-          existing?.dose ??
-          (config.codigo === "dtpa" ||
-          config.codigo === "vvsr"
-            ? "dose_gestacao_atual"
-            : "conforme_historico"),
-        dataAplicacao: dateValue(existing?.dataAplicacao),
-        lote: existing?.lote ?? "",
-        unidadeAplicadora:
-          existing?.unidadeAplicadora ?? "",
-        observacao: existing?.observacao ?? "",
-        origem: existing?.origem,
-      };
-    });
-
-  const knownVaccineCodes = new Set(
-    configuredVaccines.map((item) => item.codigo)
-  );
-
-  base.vacinas = [
-    ...configuredVaccines,
-    ...(base.vacinas ?? []).filter(
-      (item) => !knownVaccineCodes.has(item.codigo)
-    ),
-  ].map((item) => ({
-    ...item,
-    dataAplicacao: dateValue(item.dataAplicacao),
-  }));
-
+  base.vacinas = expandVaccineRecords(data.vaccineConfigs, base.vacinas ?? []);
+  
   base.alta.data = dateValue(base.alta.data);
 
   return base;
@@ -377,14 +349,16 @@ function Field({
   children,
   helper,
   required,
+  targetId,
 }: {
   label: string;
   children: ReactNode;
   helper?: string;
   required?: boolean;
+  targetId?: string;
 }) {
   return (
-    <label className={styles.field}>
+    <label className={styles.field} id={targetId} tabIndex={targetId?-1:undefined}>
       <span>
         {label}
         {required && <b> *</b>}
@@ -424,22 +398,30 @@ export function ClinicalForm({
   data,
   initialTab = "identificacao",
   openPendencies = false,
+  returnToProfile = false,
+  initialTarget,
+  initialExamTrimester=1,
   onDemoSave,
 }: {
   data: ClinicalPageData;
   initialTab?: TabId;
   openPendencies?: boolean;
+  returnToProfile?: boolean;
+  initialTarget?: string;
+  initialExamTrimester?: 1|2|3;
   onDemoSave?: (record: ClinicalRecord) => void;
 }) {
   const router = useRouter();
   const [record, setRecord] = useState<ClinicalRecord>(
     () => normalizeRecord(data)
   );
+  const originalVaccines = useRef(record.vacinas);
+  const originalExams = useRef(record.exames);
   const c3Coverage = useMemo(() => evaluateC3Coverage(record), [record]);
   const [activeTab, setActiveTab] =
     useState<TabId>(initialTab);
   const [examTrimester, setExamTrimester] =
-    useState<1 | 2 | 3>(1);
+    useState<1 | 2 | 3>(initialExamTrimester);
   const [consultationDraft, setConsultationDraft] =
     useState<ConsultationItem>({
       data: toInputDate(new Date()),
@@ -448,7 +430,33 @@ export function ClinicalForm({
     });
   const [showAlerts, setShowAlerts] = useState(openPendencies);
   const alertsRef = useRef<HTMLElement>(null);
-  const [pendingTarget, setPendingTarget] = useState<string | null>(null);
+  const [pendingTarget, setPendingTarget] = useState<string | null>(initialTarget??null);
+  const [jump,setJump]=useState<{id:string;area:TabId}|null>(null);
+  function goToField(area:TabId,id:string,trimester?:1|2|3){
+    setPendingTarget(null);
+    setActiveTab(area);
+    if(trimester)setExamTrimester(trimester);
+    setJump({id,area});
+  }
+  useEffect(()=>{
+    if(!jump||activeTab!==jump.area)return;
+    let target:HTMLElement|null=null;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const frame=requestAnimationFrame(()=>{
+      target=document.getElementById(jump.id)??document.getElementById("clinical-form-card");
+      if(!target)return;
+      // A destination may be nested inside collapsed supplementary fields.
+      for(let parent:HTMLElement|null=target;parent;parent=parent.parentElement){
+        if(parent instanceof HTMLDetailsElement)parent.open=true;
+      }
+      target.dataset.c3Arrival="true";
+      const focusTarget=target instanceof HTMLDetailsElement?target.querySelector("summary"):target;
+      focusTarget?.focus({preventScroll:true});
+      target.scrollIntoView({block:"start",behavior:"auto"});
+      timer=setTimeout(()=>{if(target)delete target.dataset.c3Arrival;},1800);
+    });
+    return ()=>{cancelAnimationFrame(frame);if(timer!==undefined)clearTimeout(timer);if(target)delete target.dataset.c3Arrival;};
+  },[jump,activeTab,examTrimester]);
   useEffect(() => {
     if (!openPendencies) return;
     const frame = requestAnimationFrame(() => {
@@ -463,10 +471,13 @@ export function ClinicalForm({
     if (el instanceof HTMLDetailsElement) {
       el.open = true;
       el.querySelector("summary")?.focus({preventScroll:true});
-      el.scrollIntoView({block:"nearest",behavior:"auto"});
+      el.scrollIntoView({block:"start",behavior:"auto"});
     }
   }, [pendingTarget, activeTab, examTrimester]);
   const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const [saveIntent,setSaveIntent]=useState<"classify"|"later"|"update">("update");
+  const newPrenatal=!record.id&&!onDemoSave&&!record.alta.ativa&&record.gestacao.situacao==="gestacao_em_curso"&&!record.gestacao.dataParto;
   const [message, setMessage] = useState<{
     tone: "success" | "error";
     text: string;
@@ -503,7 +514,8 @@ export function ClinicalForm({
 
   const prenatalActive = !record.alta.ativa && record.gestacao.situacao === "gestacao_em_curso" && !record.gestacao.dataParto;
   const pendingExams = useMemo(() => pendingItems(data.examConfigs, record.exames, currentWeeks, "exam", prenatalActive), [data.examConfigs, record.exames, currentWeeks, prenatalActive]);
-  const pendingVaccines = useMemo(() => pendingItems(data.vaccineConfigs, record.vacinas, currentWeeks, "vaccine", prenatalActive), [data.vaccineConfigs, record.vacinas, currentWeeks, prenatalActive]);
+  const today=workspaceToday();
+  const pendingVaccines = useMemo(() => pendingItems(data.vaccineConfigs, record.vacinas, currentWeeks, "vaccine", prenatalActive,{today,dum:record.gestacao.dum}), [data.vaccineConfigs, record.vacinas, currentWeeks, prenatalActive,today,record.gestacao.dum]);
 
   const totalPending =
     pendingExams.length + pendingVaccines.length;
@@ -584,14 +596,14 @@ export function ClinicalForm({
   }
 
   function updateVaccine(
-    codigo: string,
+    key: string,
     patch: Partial<VaccineItem>
   ) {
     setRecord((current) => ({
       ...current,
       vacinas: current.vacinas.map((item) =>
-        item.codigo === codigo
-          ? { ...item, ...patch }
+        vaccineKey(item) === key
+          ? { ...item, ...patch, origem:"manual" }
           : item
       ),
     }));
@@ -639,6 +651,9 @@ export function ClinicalForm({
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+    if(saveLock.current)return;
+    const submitter=(event.nativeEvent as SubmitEvent).submitter;
+    const intent=newPrenatal?(submitter instanceof HTMLButtonElement&&submitter.value==="later"?"later":"classify"):"update";
     setMessage(null);
 
     if (!record.identificacao.nome.trim()) {
@@ -681,13 +696,18 @@ export function ClinicalForm({
       return;
     }
 
+    const invalidHistory=record.vacinas.some(v=>v.dose===historyDose&&v.status==="realizada"&&!v.observacao.trim());
+    if(invalidHistory){setActiveTab("vacinas");setMessage({tone:"error",text:"Informe a fonte do histórico vacinal completo antes de confirmar."});return;}
     if (onDemoSave) {
       onDemoSave({ ...record, gestacao: { ...record.gestacao, igSemanas: currentWeeks, igDias: currentDays, dpp: calculatedPregnancy.dpp || record.gestacao.dpp } });
       setMessage({ tone: "success", text: "Alterações simuladas nesta sessão. Nenhum dado foi enviado ao banco." });
       return;
     }
 
+    saveLock.current=true;
+    setSaveIntent(intent);
     setSaving(true);
+    let saved=false;
 
     try {
       const response = await fetch(
@@ -699,6 +719,8 @@ export function ClinicalForm({
           },
           body: JSON.stringify({
             ...record,
+            vacinas: vaccineChanges(originalVaccines.current, record.vacinas),
+            exames: examChanges(originalExams.current, record.exames),
             gestacao: {
               ...record.gestacao,
               igSemanas: currentWeeks,
@@ -724,17 +746,19 @@ export function ClinicalForm({
         return;
       }
 
-      setMessage({
-        tone: "success",
-        text: record.id
-          ? "Acompanhamento atualizado com sucesso."
-          : "Gestante cadastrada com sucesso.",
-      });
-
-      setTimeout(() => {
-        router.push("/dashboard/gestantes");
-        router.refresh();
-      }, 650);
+      saved=true;
+      const savedId=typeof body.id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id)?body.id:record.id;
+      if(intent==="classify"&&savedId){
+        setMessage({tone:"success",text:"Cadastro salvo. Abrindo a classificação de risco…"});
+        router.replace(`/dashboard/classificacao-risco?gestante=${encodeURIComponent(savedId)}&origem=cadastro`);
+        return;
+      }
+      if(intent==="classify"&&!savedId){
+        setMessage({tone:"error",text:"O cadastro foi salvo, mas não foi possível abrir a classificação. Acesse Minhas gestantes para continuar; não cadastre novamente."});
+        return;
+      }
+      setMessage({tone:"success",text:record.id?"Acompanhamento atualizado com sucesso.":intent==="later"?"Cadastro salvo. A classificação de risco ficou para depois.":"Gestante cadastrada com sucesso."});
+      router.replace(returnToProfile&&record.id?`/dashboard/perfil-gestante?gestante=${encodeURIComponent(record.id)}&aba=${activeTab}`:intent==="later"&&savedId?`/dashboard/perfil-gestante?gestante=${encodeURIComponent(savedId)}`:"/dashboard/gestantes");
     } catch (error) {
       setMessage({
         tone: "error",
@@ -744,7 +768,7 @@ export function ClinicalForm({
             : "Não foi possível salvar o cadastro.",
       });
     } finally {
-      setSaving(false);
+      if(!saved){saveLock.current=false;setSaving(false);}
     }
   }
 
@@ -794,13 +818,13 @@ export function ClinicalForm({
             <p>Escolha a atividade. Os demais dados da ficha permanecem preenchidos.</p>
           </div>
           <div className={quickStyles.links}>
-            <button type="button" onClick={() => setActiveTab("consultas")}>
+            <button type="button" onClick={() => goToField("consultas","clinical-form-card")}>
               <CalendarDays size={16}/> Nova consulta
             </button>
-            <button type="button" onClick={() => setActiveTab("exames")}>
+            <button type="button" onClick={() => goToField("exames","clinical-form-card")}>
               <FileHeart size={16}/> Conferir exame
             </button>
-            <button type="button" onClick={() => setActiveTab("vacinas")}>
+            <button type="button" onClick={() => goToField("vacinas","clinical-form-card")}>
               <Syringe size={16}/> Registrar vacina
             </button>
             <Link href={"/dashboard/resumo-gestante?gestante=" + encodeURIComponent(record.id)}>
@@ -839,8 +863,12 @@ export function ClinicalForm({
                 {item.haRegistroRelacionado ? "Registro relacionado: conferir" : "Sem registro suficiente"}
               </span>
               <p>{item.orientacao}</p>
-              <button type="button" onClick={() => setActiveTab(item.area)}>
-                {item.haRegistroRelacionado ? "Conferir na ficha" : "Completar na ficha"}
+              <button type="button" className={c3styles.goto} onClick={()=>{
+                const target=c3Destination(item.codigo);
+                if(target)goToField(target.area,target.id,target.trimester);
+                else goToField(item.area,"clinical-form-card");
+              }}>
+                {item.haRegistroRelacionado ? "Conferir na ficha" : "Completar na ficha"} <span aria-hidden="true">→</span>
               </button>
             </div>
           ))}
@@ -910,7 +938,7 @@ export function ClinicalForm({
             ) : (
               <ul>
                 {pendingExams.map((item) => (
-                  <li key={`${item.codigo}:${item.trimestre}`}><button type="button" onClick={() => { setActiveTab("exames"); setExamTrimester(item.trimestre); setPendingTarget(`pend-exame-${item.codigo}-${item.trimestre}`); }}>{item.nome} · {item.trimestre}º trimestre →</button></li>
+                  <li key={`${item.codigo}:${item.trimestre}`}><button type="button" onClick={() => { setJump(null); setActiveTab("exames"); setExamTrimester(item.trimestre); setPendingTarget(`pend-exame-${item.codigo}-${item.trimestre}`); }}>{item.nome} · {item.trimestre}º trimestre →</button></li>
                 ))}
               </ul>
             )}
@@ -923,7 +951,7 @@ export function ClinicalForm({
             ) : (
               <ul>
                 {pendingVaccines.map((item) => (
-                  <li key={item.codigo}><button type="button" onClick={() => { setActiveTab("vacinas"); setPendingTarget(`pend-vacina-${item.codigo}`); }}>{item.nome} →</button></li>
+                  <li key={item.codigo}><button type="button" onClick={() => { setJump(null); setActiveTab("vacinas"); setPendingTarget(`pend-vacina-${item.codigo}`); }}>{item.nome} →</button></li>
                 ))}
               </ul>
             )}
@@ -946,7 +974,7 @@ export function ClinicalForm({
             type="button"
             key={id}
             className={activeTab === id ? styles.activeTab : ""}
-            onClick={() => setActiveTab(id)}
+            onClick={() => {setJump(null);setPendingTarget(null);setActiveTab(id);}}
           >
             <Icon size={17} />
             {label}
@@ -961,7 +989,7 @@ export function ClinicalForm({
         ))}
       </nav>
 
-      <div className={styles.formCard}>
+      <div className={styles.formCard} id="clinical-form-card" tabIndex={-1}>
         {activeTab === "identificacao" && (
           <section>
             <div className={styles.sectionHeading}>
@@ -1570,7 +1598,7 @@ export function ClinicalForm({
                 />
               </Field>
 
-              <Field label="Risco informado anteriormente">
+              {newPrenatal?<div className={styles.riskNext}><HeartPulse size={20} aria-hidden="true"/><div><strong>Classificação de risco</strong><small>Após salvar, você poderá avaliar o risco desta gestante usando os dados já cadastrados.</small></div></div>:<Field label="Risco informado anteriormente">
                 <input
                   type="text"
                   value={
@@ -1584,7 +1612,7 @@ export function ClinicalForm({
                   }
                   placeholder="Será consolidado na classificação de risco"
                 />
-              </Field>
+              </Field>}
             </div>
 
             <div className={styles.calculationBox}>
@@ -1733,7 +1761,7 @@ export function ClinicalForm({
               </summary>
 
               <div className={styles.fieldGrid}>
-                <Field label="Consultas de pré-natal">
+                <Field label="Consultas de pré-natal" targetId="c3-consultas-prenatal">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1748,7 +1776,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Consultas até 12 semanas">
+                <Field label="Consultas até 12 semanas" targetId="c3-consultas-ate12">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1779,7 +1807,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Atendimentos odontológicos">
+                <Field label="Atendimentos odontológicos" targetId="c3-odontologia">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1809,7 +1837,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Medições de pressão">
+                <Field label="Medições de pressão" targetId="c3-medicoes-pressao">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1824,7 +1852,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Medições de peso e altura">
+                <Field label="Medições de peso e altura" targetId="c3-medicoes-peso-altura">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1839,7 +1867,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Visitas no pré-natal">
+                <Field label="Visitas no pré-natal" targetId="c3-visitas-prenatal">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1854,7 +1882,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Visitas no puerpério">
+                <Field label="Visitas no puerpério" targetId="c3-visitas-puerperio">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1869,7 +1897,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Atendimentos no puerpério">
+                <Field label="Atendimentos no puerpério" targetId="c3-consultas-puerperio">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1966,15 +1994,14 @@ export function ClinicalForm({
 
         {activeTab === "exames" && (
           <section>
-            <div className={styles.sectionHeading}>
+            <div className={styles.sectionHeading} id="c3-exames" tabIndex={-1}>
               <div>
                 <FileHeart size={21} />
                 <span>
                   <h2>Exames por trimestre</h2>
+                  <small>{alteredExamRecords(record.exames).length} resultado(s) alterado(s). Confira o acompanhamento.</small>
                   <p>
-                    O trimestre atual é destacado. Itens
-                    condicionais devem ser confirmados pela
-                    profissional.
+                    Selecione a situação de cada exame. Confira a indicação dos exames condicionais.
                   </p>
                 </span>
               </div>
@@ -2035,6 +2062,7 @@ export function ClinicalForm({
                         <small>
                           {config?.condicaoAplicacao ??
                             "Acompanhamento de rotina"}
+                          {config&&` · ${examDocumentationLabel(config,data.examConfigs,record.exames,currentWeeks,prenatalActive)}`}
                           {item.origem &&
                             ` · Origem: ${item.origem}`}
                         </small>
@@ -2050,101 +2078,29 @@ export function ClinicalForm({
                       <ChevronDown size={17} />
                     </summary>
 
-                    <div className={styles.examFields}>
-                      <Field label="Situação">
-                        <select
-                          value={item.status}
-                          onChange={(event) =>
-                            updateExam(
-                              item.codigo,
-                              item.trimestre,
-                              {
-                                status: event.target
-                                  .value as ExamItem["status"],
-                              }
-                            )
-                          }
-                        >
-                          {examStatuses.map(
-                            ([value, label]) => (
-                              <option
-                                value={value}
-                                key={value}
-                              >
-                                {label}
-                              </option>
-                            )
-                          )}
-                        </select>
-                      </Field>
-
-                      <Field label="Data da solicitação">
-                        <input
-                          type="date"
-                          value={item.dataSolicitacao}
-                          onChange={(event) =>
-                            updateExam(
-                              item.codigo,
-                              item.trimestre,
-                              {
-                                dataSolicitacao:
-                                  event.target.value,
-                              }
-                            )
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Data da realização">
-                        <input
-                          type="date"
-                          value={item.dataRealizacao}
-                          onChange={(event) =>
-                            updateExam(
-                              item.codigo,
-                              item.trimestre,
-                              {
-                                dataRealizacao:
-                                  event.target.value,
-                              }
-                            )
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Resultado resumido">
-                        <input
-                          type="text"
-                          value={item.resultado}
-                          onChange={(event) =>
-                            updateExam(
-                              item.codigo,
-                              item.trimestre,
-                              {
-                                resultado:
-                                  event.target.value,
-                              }
-                            )
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Observação">
-                        <input
-                          type="text"
-                          value={item.observacao}
-                          onChange={(event) =>
-                            updateExam(
-                              item.codigo,
-                              item.trimestre,
-                              {
-                                observacao:
-                                  event.target.value,
-                              }
-                            )
-                          }
-                        />
-                      </Field>
+                    <div className={`${styles.examFields} ${styles.simpleFields}`}>
+                      <QuickStatus<ExamItem["status"]> name={`exam-${item.codigo}-${item.trimestre}`} label="Situação" value={item.status} options={examStatuses}
+                        onChange={status=>updateExam(item.codigo,item.trimestre,{status})}/>
+                      <div className={styles.dateGrid}>
+                        {(item.status==="solicitado"||item.dataSolicitacao)&&<Field label="Data da solicitação">
+                          <input type="date" value={item.dataSolicitacao} onChange={event=>updateExam(item.codigo,item.trimestre,{dataSolicitacao:event.target.value})}/>
+                        </Field>}
+                        {(["realizado","resultado_alterado"].includes(item.status)||item.dataRealizacao)&&<Field label="Data da realização">
+                          <input type="date" value={item.dataRealizacao} onChange={event=>updateExam(item.codigo,item.trimestre,{dataRealizacao:event.target.value})}/>
+                        </Field>}
+                        {item.status==="resultado_alterado"&&<Field label="Resultado resumido (opcional)">
+                          <input type="text" value={item.resultado} onChange={event=>updateExam(item.codigo,item.trimestre,{resultado:event.target.value})}/>
+                        </Field>}
+                      </div>
+                      <details className={styles.optionalDetails}>
+                        <summary>Informações adicionais (opcional)<ChevronDown size={16}/></summary>
+                        <div className={styles.optionalGrid}>
+                          {!item.dataSolicitacao&&item.status!=="solicitado"&&<Field label="Data da solicitação"><input type="date" value={item.dataSolicitacao} onChange={event=>updateExam(item.codigo,item.trimestre,{dataSolicitacao:event.target.value})}/></Field>}
+                          {!item.dataRealizacao&&!["realizado","resultado_alterado"].includes(item.status)&&<Field label="Data da realização"><input type="date" value={item.dataRealizacao} onChange={event=>updateExam(item.codigo,item.trimestre,{dataRealizacao:event.target.value})}/></Field>}
+                          {item.status!=="resultado_alterado"&&<Field label="Resultado resumido"><input type="text" value={item.resultado} onChange={event=>updateExam(item.codigo,item.trimestre,{resultado:event.target.value})}/></Field>}
+                          <Field label="Observação"><input type="text" value={item.observacao} onChange={event=>updateExam(item.codigo,item.trimestre,{observacao:event.target.value})}/></Field>
+                        </div>
+                      </details>
                     </div>
                   </details>
                 );
@@ -2161,15 +2117,17 @@ export function ClinicalForm({
                 <span>
                   <h2>Vacinas da gestação</h2>
                   <p>
-                    Registre a situação atual sem substituir
-                    a conferência do cartão vacinal.
+                    Anote a situação das vacinas para acompanhar o pré-natal. Confira o cartão vacinal.
                   </p>
                 </span>
               </div>
             </div>
 
             <div className={styles.vaccineList}>
-              {record.vacinas.map((item) => {
+              <details className={styles.optionalDetails}><summary>Orientações e resumo dos esquemas vacinais<ChevronDown size={16}/></summary><p className={styles.guidance}>Registre cada aplicação uma única vez. Confirme esquema anterior completo somente após consultar o cartão ou outro registro. Não registre a mesma aplicação de dTpa também como dT.</p>
+              {["hepatite_b","dt","dtpa","influenza","covid_19","vvsr"].map(codigo => { const p = assessVaccine(record.vacinas,codigo,currentWeeks,prenatalActive,{today,dum:record.gestacao.dum}); return <div key={codigo} className={styles.contextBar}><div><p><strong>{codigo==="hepatite_b"?"Hepatite B":codigo==="dt"?"Difteria e tétano (dT/dTpa)":codigo==="dtpa"?"dTpa da gestação atual":codigo==="influenza"?"Influenza — temporada":codigo==="covid_19"?"Covid-19":"VVSR"} · {p.count}/{seriesCodes.has(codigo)?3:1}</strong><small>{vaccineStateLabel[p.state]} — {p.message}</small>{p.nextRecommended&&<small>Referência recomendada: {p.nextRecommended.split("-").reverse().join("/")} · mínima: {p.nextMinimum?.split("-").reverse().join("/")}</small>}</p></div></div>; })}
+              </details>
+              {record.vacinas.map((item,index) => {
                 const config = data.vaccineConfigs.find(
                   (candidate) =>
                     candidate.codigo === item.codigo
@@ -2178,8 +2136,8 @@ export function ClinicalForm({
                 return (
                   <details
                     className={styles.examItem}
-                    key={item.codigo}
-                    id={`pend-vacina-${item.codigo}`}
+                    key={vaccineKey(item)}
+                    id={record.vacinas.findIndex(v=>v.codigo===item.codigo)===index ? `pend-vacina-${item.codigo}` : undefined}
                   >
                     <summary>
                       <span
@@ -2190,7 +2148,7 @@ export function ClinicalForm({
                         }`}
                       />
                       <div>
-                        <strong>{item.nome}</strong>
+                        <strong>{item.nome} · {vaccineDoseLabel(item.dose)}</strong>
                         <small>
                           {config?.semanaInicio
                             ? `A partir da ${config.semanaInicio}ª semana`
@@ -2211,92 +2169,33 @@ export function ClinicalForm({
                       <ChevronDown size={17} />
                     </summary>
 
-                    <div className={styles.examFields}>
-                      <Field label="Situação">
-                        <select
-                          value={item.status}
-                          onChange={(event) =>
-                            updateVaccine(item.codigo, {
-                              status: event.target
-                                .value as VaccineItem["status"],
-                            })
-                          }
-                        >
-                          {vaccineStatuses.map(
-                            ([value, label]) => (
-                              <option
-                                value={value}
-                                key={value}
-                              >
-                                {label}
-                              </option>
-                            )
-                          )}
-                        </select>
-                      </Field>
-
-                      <Field label="Dose">
-                        <input
-                          type="text"
-                          value={item.dose}
-                          onChange={(event) =>
-                            updateVaccine(item.codigo, {
-                              dose: event.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Data da aplicação">
-                        <input
-                          type="date"
-                          value={item.dataAplicacao}
-                          onChange={(event) =>
-                            updateVaccine(item.codigo, {
-                              dataAplicacao:
-                                event.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Lote">
-                        <input
-                          type="text"
-                          value={item.lote}
-                          onChange={(event) =>
-                            updateVaccine(item.codigo, {
-                              lote: event.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Unidade aplicadora">
-                        <input
-                          type="text"
-                          value={item.unidadeAplicadora}
-                          onChange={(event) =>
-                            updateVaccine(item.codigo, {
-                              unidadeAplicadora:
-                                event.target.value,
-                            })
-                          }
-                        />
-                      </Field>
-
-                      <Field label="Observação">
-                        <input
-                          type="text"
-                          value={item.observacao}
-                          onChange={(event) =>
-                            updateVaccine(item.codigo, {
-                              observacao:
-                                event.target.value,
-                            })
-                          }
-                        />
-                      </Field>
+                    <div className={`${styles.examFields} ${styles.simpleFields}`}>
+                      <QuickStatus<VaccineItem["status"]> name={`vaccine-${vaccineKey(item)}`} label={item.dose===historyDose?"Esquema anterior":"Situação"} value={item.status}
+                        options={item.dose===historyDose?[["nao_informado","Não informado"],["realizada","Completo conferido"]]:vaccineStatuses}
+                        onChange={status=>updateVaccine(vaccineKey(item),{status})}/>
+                      {item.dose!==historyDose&&(["realizada","agendada"].includes(item.status)||item.dataAplicacao)&&<div className={styles.dateGrid}>
+                        <Field label={item.status==="agendada"?"Data prevista":"Data da aplicação"}>
+                          <input type="date" value={item.dataAplicacao} onChange={event=>updateVaccine(vaccineKey(item),{dataAplicacao:event.target.value})}/>
+                        </Field>
+                      </div>}
+                      {item.dose===historyDose&&(item.status==="realizada"||item.observacao)&&<div className={styles.sourceBox}>
+                        <Field label="Fonte conferida (necessária para confirmar o esquema)">
+                          <input type="text" value={item.observacao} onChange={event=>updateVaccine(vaccineKey(item),{observacao:event.target.value})}/>
+                        </Field>
+                        {!item.observacao&&<div className={styles.sourceChoices}>{["Cartão vacinal","Prontuário","Registro oficial"].map(source=><button key={source} type="button" onClick={()=>updateVaccine(vaccineKey(item),{observacao:source})}>{source}</button>)}</div>}
+                      </div>}
+                      {item.dose==="dose_temporada_atual"&&(item.status==="realizada"||item.observacao)&&<Field label="Temporada e fonte conferida">
+                        <input type="text" value={item.observacao} onChange={event=>updateVaccine(vaccineKey(item),{observacao:event.target.value})}/>
+                      </Field>}
+                      {item.dose!==historyDose&&<details className={styles.optionalDetails}>
+                        <summary>Informações adicionais (opcional)<ChevronDown size={16}/></summary>
+                        <div className={styles.optionalGrid}>
+                          {!["realizada","agendada"].includes(item.status)&&!item.dataAplicacao&&<Field label="Data da aplicação"><input type="date" value={item.dataAplicacao} onChange={event=>updateVaccine(vaccineKey(item),{dataAplicacao:event.target.value})}/></Field>}
+                          <Field label="Lote"><input type="text" value={item.lote} onChange={event=>updateVaccine(vaccineKey(item),{lote:event.target.value})}/></Field>
+                          <Field label="Unidade aplicadora"><input type="text" value={item.unidadeAplicadora} onChange={event=>updateVaccine(vaccineKey(item),{unidadeAplicadora:event.target.value})}/></Field>
+                          {!(item.dose==="dose_temporada_atual"&&(item.status==="realizada"||item.observacao))&&<Field label={item.dose==="dose_temporada_atual"?"Temporada e fonte conferida":"Observação"}><input type="text" value={item.observacao} onChange={event=>updateVaccine(vaccineKey(item),{observacao:event.target.value})}/></Field>}
+                        </div>
+                      </details>}
                     </div>
                   </details>
                 );
@@ -2476,34 +2375,26 @@ export function ClinicalForm({
 
       <footer className={styles.actionBar}>
         <Link
-          href="/dashboard/gestantes"
+          href={returnToProfile && record.id ? `/dashboard/perfil-gestante?gestante=${encodeURIComponent(record.id)}&aba=${activeTab}` : "/dashboard/gestantes"}
           className={styles.cancelButton}
         >
-          Voltar para gestantes
+          {returnToProfile && record.id ? "Voltar ao perfil" : "Voltar para gestantes"}
         </Link>
 
         <span>
-          Alterações manuais são registradas para auditoria e
-          preservadas em novas importações.
+          {newPrenatal?"Etapa 1 de 2 — Cadastro · A seguir, classificação de risco.":"Alterações manuais são preservadas nas novas importações."}
         </span>
-
         <button
           type="submit"
+          value={newPrenatal?"classify":"update"}
           className={styles.saveButton}
           disabled={saving}
+          aria-busy={saving&&saveIntent!=="later"}
         >
-          {saving ? (
-            <LoaderCircle
-              size={19}
-              className={styles.spin}
-            />
-          ) : (
-            <Save size={19} />
-          )}
-          {record.id
-            ? "Salvar acompanhamento"
-            : "Cadastrar gestante"}
+          {saving&&saveIntent!=="later"?<LoaderCircle size={19} className={styles.spin} aria-hidden="true"/>:newPrenatal?<HeartPulse size={19} aria-hidden="true"/>:<Save size={19}/>}
+          {saving&&saveIntent!=="later"?"Salvando…":newPrenatal?"Salvar e classificar risco":record.id?"Salvar acompanhamento":"Cadastrar gestante"}
         </button>
+        {newPrenatal&&<button type="submit" value="later" className={styles.cancelButton} disabled={saving}>{saving&&saveIntent==="later"?"Salvando…":"Salvar e classificar depois"}</button>}
       </footer>
     </form>
   );
