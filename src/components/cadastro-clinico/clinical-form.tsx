@@ -2351,7 +2351,6 @@ export function ClinicalForm({
         <span>
           {newPrenatal?"Etapa 1 de 2 — Cadastro · A seguir, classificação de risco.":"Alterações manuais são preservadas nas novas importações."}
         </span>
-        {newPrenatal&&<button type="submit" value="later" className={styles.cancelButton} disabled={saving}>{saving&&saveIntent==="later"?"Salvando…":"Salvar e classificar depois"}</button>}
         <button
           type="submit"
           value={newPrenatal?"classify":"update"}
@@ -2362,6 +2361,7 @@ export function ClinicalForm({
           {saving&&saveIntent!=="later"?<LoaderCircle size={19} className={styles.spin} aria-hidden="true"/>:newPrenatal?<HeartPulse size={19} aria-hidden="true"/>:<Save size={19}/>}
           {saving&&saveIntent!=="later"?"Salvando…":newPrenatal?"Salvar e classificar risco":record.id?"Salvar acompanhamento":"Cadastrar gestante"}
         </button>
+        {newPrenatal&&<button type="submit" value="later" className={styles.cancelButton} disabled={saving}>{saving&&saveIntent==="later"?"Salvando…":"Salvar e classificar depois"}</button>}
       </footer>
     </form>
   );

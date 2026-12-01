@@ -300,7 +300,7 @@ export function RiskClassificationForm({ data,fromRegistration=false }: { data: 
   return (
     <div className={styles.layout}>
       <main className={styles.mainColumn}>
-        {fromRegistration&&data.patient&&<section className={styles.registrationStep}><div><strong>Etapa 2 de 2 — Classificação de risco</strong><p>Cadastro salvo. Confira os dados e os fatores de risco antes de finalizar.</p></div><Link href={`/dashboard/perfil-gestante?gestante=${encodeURIComponent(data.patient.id)}`}>Classificar depois</Link></section>}
+        {fromRegistration&&data.patient&&!result&&<section className={styles.registrationStep}><div><strong>Etapa 2 de 2 — Classificação de risco</strong><p>Cadastro salvo. Confira os dados e os fatores de risco antes de finalizar.</p></div><Link href={`/dashboard/perfil-gestante?gestante=${encodeURIComponent(data.patient.id)}`}>Classificar depois</Link></section>}
         <section className={styles.contextCard}>
           <div className={styles.contextIdentity}>
             <div className={styles.contextIcon}>{data.patient ? <HeartPulse size={23} /> : <UserRoundPlus size={23} />}</div>
