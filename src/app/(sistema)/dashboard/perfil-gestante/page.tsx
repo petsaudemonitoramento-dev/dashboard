@@ -9,6 +9,7 @@ import { PatientTimeline } from "@/components/cadastro-clinico/patient-timeline"
 import { pendingItems, weeksFromDum, assessVaccine, vaccineStateLabel, alteredExamRecords, examDocumentationLabel } from "@/lib/clinical-pendencies";
 import { vaccineDoseLabel, vaccineKey } from "@/lib/vaccine-records";
 import { workspaceToday } from "@/lib/workspace-date";
+import { gestationalProgress } from "@/lib/gestational-progress";
 import styles from "./profile.module.css";
 export const dynamic="force-dynamic";
 export const revalidate=0;
@@ -34,8 +35,10 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
  // after the same owner-checked RPC, with row-level security and no caching.
  const observationResult=tab==="visao-geral"?await supabase.from("pec_gestantes").select("observacao").eq("id",id).eq("profissional_responsavel_id",user.id).maybeSingle():null;
  const g=r.gestacao,a=r.acompanhamento,i=r.identificacao;
- const weeks=weeksFromDum(g.dum,workspaceToday(),g.igSemanas??g.igEcografiaSemanas);
+ const today=workspaceToday();
+ const weeks=weeksFromDum(g.dum,today,g.igSemanas??g.igEcografiaSemanas);
  const active=!r.alta.ativa&&g.situacao==="gestacao_em_curso"&&!g.dataParto;
+ const progress=gestationalProgress(g,today,active);
  const base="/dashboard/perfil-gestante?gestante="+encodeURIComponent(id);
  const edit=(section:string,code?:string,t?:number)=>"/dashboard/cadastro-clinico?gestante="+encodeURIComponent(id)+"&origem=perfil&aba="+section+(code?"&alvo="+encodeURIComponent(code):"")+(t?"&trimestre="+t:"");
  const editTab=["identificacao","gestacao","consultas","exames","vacinas","alta"].includes(tab)?tab:"gestacao";
@@ -50,9 +53,21 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
      <div className={styles.identity}><div className={styles.avatar}><UserRound size={25}/></div><div><p>GESTÁRIO APS · PERFIL INDIVIDUAL</p><h1>{i.nome||r.codigo||"Gestante"}</h1><small>{r.ubsNome} · Microárea {val(r.microareaCodigo)} · {status}</small></div></div>
      <div className={styles.actions}><Link className={styles.secondary} href={"/dashboard/resumo-gestante?gestante="+encodeURIComponent(id)} prefetch={false}>Resumo para atendimento</Link><Link className={styles.primary} href={edit(editTab)} prefetch={false}><FilePenLine size={17}/> Atualizar ficha</Link></div>
    </header>
-   <div className={styles.metrics}>
-    <div><Baby size={19}/><span>Idade gestacional</span><strong>{weeks===null?"Não informada":weeks+" semanas"}</strong></div>
-    <div><CalendarDays size={19}/><span>DPP registrada</span><strong>{date(g.dpp)}</strong></div>
+   <section className={styles.progressPanel} aria-label="Evolução da gestação">
+     <div className={styles.progressHeading}><Baby size={19}/><h2>Evolução da gestação</h2></div>
+     <div className={styles.progressMetrics}>
+       <div><span>Idade gestacional{progress?.source==="dum"?" atual":""}</span><strong>{progress?progress.label:active?"Não informada":"—"}</strong><small>{progress?progress.trimester+"º trimestre · "+progress.sourceLabel:active?"Conferir DUM ou IG registrada":status}</small></div>
+       <div><span><CalendarDays size={15}/> Data provável do parto</span><strong>{date(g.dpp)}</strong><small>DPP registrada na ficha</small></div>
+     </div>
+     {progress&&<div className={styles.progressScale}>
+       <progress className={styles.progressTrack} max={280} value={progress.value} aria-label="Idade gestacional na escala de 40 semanas" aria-valuetext={progress.label+"; "+progress.sourceLabel}/>
+       <div className={styles.progressTicks} aria-hidden="true"><span>Início</span><span>20 semanas</span><span>40 semanas</span></div>
+       {progress.beyondReference&&<p className={styles.progressNote}>IG registrada acima da referência visual de 40 semanas. Conferir a datação e o acompanhamento.</p>}
+       {progress.source!=="dum"&&<p className={styles.progressNote}>A régua usa a última IG informada, sem estimar sua evolução diária quando não há DUM válida.{progress.days===null?" Dias não registrados.":""}</p>}
+     </div>}
+     {!active&&<p className={styles.progressNote}>Régua de evolução disponível apenas durante o acompanhamento pré-natal ativo.</p>}
+   </section>
+   <div className={`${styles.metrics} ${styles.progressContext}`}>
     <div><HeartPulse size={19}/><span>Risco registrado</span><strong>{val(g.riscoGestacional)}</strong></div>
     <div><ClipboardList size={19}/><span>Consultas pré-natais</span><strong>{val(a.atendimentosPreNatal)}</strong></div>
    </div>
