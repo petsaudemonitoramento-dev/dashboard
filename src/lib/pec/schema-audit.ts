@@ -1,4 +1,5 @@
 import { ALIASES, normalizeHeader, type ParsedPecFile } from "./columns.ts";
+import { parseCivilDate, validRecordedDate } from "../validation/civil-date.ts";
 
 export type PecColumnIssue = {
   coluna: string;
@@ -45,20 +46,6 @@ function isPecMissing(value: string): boolean {
     .includes(value.trim().toLowerCase());
 }
 
-function validDate(value: string): boolean {
-  const trimmed = value.trim();
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
-  if (!iso && !br) return false;
-  const year = Number(iso?.[1] ?? br?.[3]);
-  const month = Number(iso?.[2] ?? br?.[2]);
-  const day = Number(iso?.[3] ?? br?.[1]);
-  if (year < 1900 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day;
-}
 
 function similarity(a: string, b: string): number {
   const x = new Set(a.split(" ").filter(Boolean));
@@ -133,7 +120,7 @@ export function analyzePecSchema(parsed: ParsedPecFile): PecSchemaAudit {
       const invalid = SAFE_KEYS.has(field)
         ? !/^\d+$/.test(value.trim()) || Number(value) > 999
         : DATE_KEYS.has(field)
-          ? !validDate(value)
+          ? (field === "dpp_dum" || field === "dpp_ecografia" ? !parseCivilDate(value, true) : !validRecordedDate(value, new Date(), true))
           : false;
       if (invalid) suspiciousCount.set(field, (suspiciousCount.get(field) ?? 0) + 1);
     }
