@@ -906,3 +906,9 @@
 .examItem[open]>summary{background:#f4effd;border-bottom:1px solid #d9cbee}
 .examItem>summary:active{background:#e4d8fa}
 @media(prefers-reduced-motion:reduce){.quickChoice span,.sourceChoices button{transition:none}}
+
+.riskNext{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #d7c8f2;border-radius:10px;background:#f4effd;color:#5128aa}
+.riskNext>div{display:grid;gap:4px}.riskNext strong{font-size:13px}.riskNext small{font-size:12px;line-height:1.4}
+.actionBar{flex-wrap:wrap}.actionBar>span{min-width:120px}.actionBar button{min-height:44px}
+@media(max-width:900px){.actionBar>span{flex-basis:100%;order:-1;text-align:left}.actionBar .saveButton{flex:1}}
+@media(max-width:620px){.actionBar>span{order:-1}.actionBar button{width:100%}}

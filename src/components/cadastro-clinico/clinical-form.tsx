@@ -446,6 +446,9 @@ export function ClinicalForm({
     }
   }, [pendingTarget, activeTab, examTrimester]);
   const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const [saveIntent,setSaveIntent]=useState<"classify"|"later"|"update">("update");
+  const newPrenatal=!record.id&&!onDemoSave&&!record.alta.ativa&&record.gestacao.situacao==="gestacao_em_curso"&&!record.gestacao.dataParto;
   const [message, setMessage] = useState<{
     tone: "success" | "error";
     text: string;
@@ -619,6 +622,9 @@ export function ClinicalForm({
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+    if(saveLock.current)return;
+    const submitter=(event.nativeEvent as SubmitEvent).submitter;
+    const intent=newPrenatal?(submitter instanceof HTMLButtonElement&&submitter.value==="later"?"later":"classify"):"update";
     setMessage(null);
 
     if (!record.identificacao.nome.trim()) {
@@ -669,7 +675,10 @@ export function ClinicalForm({
       return;
     }
 
+    saveLock.current=true;
+    setSaveIntent(intent);
     setSaving(true);
+    let saved=false;
 
     try {
       const response = await fetch(
@@ -708,17 +717,19 @@ export function ClinicalForm({
         return;
       }
 
-      setMessage({
-        tone: "success",
-        text: record.id
-          ? "Acompanhamento atualizado com sucesso."
-          : "Gestante cadastrada com sucesso.",
-      });
-
-      setTimeout(() => {
-        router.push(returnToProfile && record.id ? `/dashboard/perfil-gestante?gestante=${encodeURIComponent(record.id)}&aba=${activeTab}` : "/dashboard/gestantes");
-        router.refresh();
-      }, 650);
+      saved=true;
+      const savedId=typeof body.id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id)?body.id:record.id;
+      if(intent==="classify"&&savedId){
+        setMessage({tone:"success",text:"Cadastro salvo. Abrindo a classificação de risco…"});
+        router.replace(`/dashboard/classificacao-risco?gestante=${encodeURIComponent(savedId)}&origem=cadastro`);
+        return;
+      }
+      if(intent==="classify"&&!savedId){
+        setMessage({tone:"error",text:"O cadastro foi salvo, mas não foi possível abrir a classificação. Acesse Minhas gestantes para continuar; não cadastre novamente."});
+        return;
+      }
+      setMessage({tone:"success",text:record.id?"Acompanhamento atualizado com sucesso.":intent==="later"?"Cadastro salvo. A classificação de risco ficou para depois.":"Gestante cadastrada com sucesso."});
+      router.replace(returnToProfile&&record.id?`/dashboard/perfil-gestante?gestante=${encodeURIComponent(record.id)}&aba=${activeTab}`:intent==="later"&&savedId?`/dashboard/perfil-gestante?gestante=${encodeURIComponent(savedId)}`:"/dashboard/gestantes");
     } catch (error) {
       setMessage({
         tone: "error",
@@ -728,7 +739,7 @@ export function ClinicalForm({
             : "Não foi possível salvar o cadastro.",
       });
     } finally {
-      setSaving(false);
+      if(!saved){saveLock.current=false;setSaving(false);}
     }
   }
 
@@ -1554,7 +1565,7 @@ export function ClinicalForm({
                 />
               </Field>
 
-              <Field label="Risco informado anteriormente">
+              {newPrenatal?<div className={styles.riskNext}><HeartPulse size={20} aria-hidden="true"/><div><strong>Classificação de risco</strong><small>Após salvar, você poderá avaliar o risco desta gestante usando os dados já cadastrados.</small></div></div>:<Field label="Risco informado anteriormente">
                 <input
                   type="text"
                   value={
@@ -1568,7 +1579,7 @@ export function ClinicalForm({
                   }
                   placeholder="Será consolidado na classificação de risco"
                 />
-              </Field>
+              </Field>}
             </div>
 
             <div className={styles.calculationBox}>
@@ -2338,26 +2349,18 @@ export function ClinicalForm({
         </Link>
 
         <span>
-          Alterações manuais são registradas para auditoria e
-          preservadas em novas importações.
+          {newPrenatal?"Etapa 1 de 2 — Cadastro · A seguir, classificação de risco.":"Alterações manuais são preservadas nas novas importações."}
         </span>
-
+        {newPrenatal&&<button type="submit" value="later" className={styles.cancelButton} disabled={saving}>{saving&&saveIntent==="later"?"Salvando…":"Salvar e classificar depois"}</button>}
         <button
           type="submit"
+          value={newPrenatal?"classify":"update"}
           className={styles.saveButton}
           disabled={saving}
+          aria-busy={saving&&saveIntent!=="later"}
         >
-          {saving ? (
-            <LoaderCircle
-              size={19}
-              className={styles.spin}
-            />
-          ) : (
-            <Save size={19} />
-          )}
-          {record.id
-            ? "Salvar acompanhamento"
-            : "Cadastrar gestante"}
+          {saving&&saveIntent!=="later"?<LoaderCircle size={19} className={styles.spin} aria-hidden="true"/>:newPrenatal?<HeartPulse size={19} aria-hidden="true"/>:<Save size={19}/>}
+          {saving&&saveIntent!=="later"?"Salvando…":newPrenatal?"Salvar e classificar risco":record.id?"Salvar acompanhamento":"Cadastrar gestante"}
         </button>
       </footer>
     </form>

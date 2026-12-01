@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import {
   CalendarDays,
+  LoaderCircle,
   ArrowRight,
   ClipboardList,
   Eye,
@@ -108,6 +109,11 @@ function formatDate(value: string | null): string {
 
   const date=new Date(`${value}T12:00:00`);
   return Number.isNaN(date.getTime())?"Não informado":new Intl.DateTimeFormat("pt-BR").format(date);
+}
+
+function NewPatientLabel(){
+  const {pending}=useLinkStatus();
+  return <span className={styles.newPatientLabel} data-pending={pending?"true":undefined} aria-live="polite">{pending?<><LoaderCircle size={17} className={styles.newPatientSpin} aria-hidden="true"/>Abrindo cadastro…</>:<><Plus size={17} aria-hidden="true"/>Nova gestante</>}</span>;
 }
 
 function ActiveCard({
@@ -425,10 +431,10 @@ export function GestantesGrid({
           {!presentationMode && (
             <Link
               href="/dashboard/cadastro-clinico"
+              prefetch={false}
               className={styles.newButton}
             >
-              <Plus size={17} />
-              Nova gestante
+              <NewPatientLabel/>
             </Link>
           )}
 
