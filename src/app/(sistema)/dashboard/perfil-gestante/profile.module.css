@@ -58,3 +58,14 @@
 .riskAction:hover{background:#35208d;border-color:#35208d}
 .riskAction svg{flex:none}
 @media(max-width:650px){.actions{width:100%}.riskAction{flex:1 1 100%;justify-content:center}}
+
+/* A real navigation pending indicator, including taps on iPad. */
+.rows a.checkLink{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;border:1px solid #d7c8f2;border-radius:9px;background:#f2ecfd;color:#5128aa;text-decoration:none;transition:background-color .12s,color .12s}
+.checkLabel{display:flex;gap:7px;align-items:center;white-space:nowrap}
+.rows a.checkLink:active,.rows a.checkLink[data-press-feedback=true],.rows a.checkLink:has([data-pending=true]){background:#623acb;color:#fff;border-color:#623acb}
+.rows a.checkLink:hover{border-color:#956fdd}
+.rows li:has(.checkLink){align-items:center}
+.checkSpin{animation:check-spin .8s linear infinite}
+@keyframes check-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.rows a.checkLink{transition:none}.checkSpin{animation:none}}
+@media(max-width:440px){.rows a.checkLink{padding-inline:8px}.rows li{gap:8px}}
