@@ -1,0 +1,12 @@
+/* Acknowledgement of activation, not a success or loading status. */
+:where(button,a[href],summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],input[type="button"],input[type="submit"],input[type="reset"],label[for],[data-click-feedback]):not(:disabled):not([aria-disabled="true"]):not([inert] *) {
+  -webkit-tap-highlight-color: rgba(99, 76, 161, .14);
+}
+:where(button,a[href],summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],input[type="button"],input[type="submit"],input[type="reset"],label[for],[data-click-feedback]):not(:disabled):not([aria-disabled="true"]):not([inert] *):active,
+[data-press-feedback="true"]:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(.88) saturate(1.06) !important;
+}
+:where(button,[role="button"],input[type="button"],input[type="submit"],input[type="reset"])[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: reduce) {
+  [data-press-feedback="true"] { transition: none !important; }
+}
