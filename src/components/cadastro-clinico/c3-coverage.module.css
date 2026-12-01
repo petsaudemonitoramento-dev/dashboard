@@ -34,3 +34,7 @@
 .item button { margin-top: auto; padding: 8px 10px; border: 1px solid #9b81d7; border-radius: 8px; color: #5730aa; background: white; font-size: 12px; font-weight: 700; cursor: pointer; }
 .item button:focus-visible, .summary:focus-visible { outline: 3px solid #7652e6; outline-offset: 2px; }
 @media (max-width: 700px) { .summary { align-items: flex-start; flex-direction: column; } .grid { grid-template-columns: 1fr; } }
+
+.item button.goto{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;background:#f5f0ff;transition:background-color .12s,color .12s,border-color .12s}
+.item button.goto:active,.item button.goto[data-press-feedback="true"]{background:#623acb;color:white;border-color:#623acb}
+@media(prefers-reduced-motion:reduce){.item button.goto{transition:none}}

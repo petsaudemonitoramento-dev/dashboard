@@ -39,6 +39,7 @@ import type {
 import styles from "./clinical-form.module.css";
 import c3styles from "./c3-coverage.module.css";
 import { evaluateC3Coverage } from "@/lib/c3/coverage";
+import { c3Destination } from "@/lib/c3/destinations";
 import { pendingItems, weeksFromDum, assessVaccine, vaccineStateLabel, alteredExamRecords, examDocumentationLabel, examChanges } from "@/lib/clinical-pendencies";
 import { expandVaccineRecords, vaccineKey, vaccineDoseLabel, vaccineChanges, seriesCodes, historyDose } from "@/lib/vaccine-records";
 import { workspaceToday } from "@/lib/workspace-date";
@@ -348,14 +349,16 @@ function Field({
   children,
   helper,
   required,
+  targetId,
 }: {
   label: string;
   children: ReactNode;
   helper?: string;
   required?: boolean;
+  targetId?: string;
 }) {
   return (
-    <label className={styles.field}>
+    <label className={styles.field} id={targetId} tabIndex={targetId?-1:undefined}>
       <span>
         {label}
         {required && <b> *</b>}
@@ -428,6 +431,32 @@ export function ClinicalForm({
   const [showAlerts, setShowAlerts] = useState(openPendencies);
   const alertsRef = useRef<HTMLElement>(null);
   const [pendingTarget, setPendingTarget] = useState<string | null>(initialTarget??null);
+  const [jump,setJump]=useState<{id:string;area:TabId}|null>(null);
+  function goToField(area:TabId,id:string,trimester?:1|2|3){
+    setPendingTarget(null);
+    setActiveTab(area);
+    if(trimester)setExamTrimester(trimester);
+    setJump({id,area});
+  }
+  useEffect(()=>{
+    if(!jump||activeTab!==jump.area)return;
+    let target:HTMLElement|null=null;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const frame=requestAnimationFrame(()=>{
+      target=document.getElementById(jump.id)??document.getElementById("clinical-form-card");
+      if(!target)return;
+      // A destination may be nested inside collapsed supplementary fields.
+      for(let parent:HTMLElement|null=target;parent;parent=parent.parentElement){
+        if(parent instanceof HTMLDetailsElement)parent.open=true;
+      }
+      target.dataset.c3Arrival="true";
+      const focusTarget=target instanceof HTMLDetailsElement?target.querySelector("summary"):target;
+      focusTarget?.focus({preventScroll:true});
+      target.scrollIntoView({block:"start",behavior:"auto"});
+      timer=setTimeout(()=>{if(target)delete target.dataset.c3Arrival;},1800);
+    });
+    return ()=>{cancelAnimationFrame(frame);if(timer!==undefined)clearTimeout(timer);if(target)delete target.dataset.c3Arrival;};
+  },[jump,activeTab,examTrimester]);
   useEffect(() => {
     if (!openPendencies) return;
     const frame = requestAnimationFrame(() => {
@@ -789,13 +818,13 @@ export function ClinicalForm({
             <p>Escolha a atividade. Os demais dados da ficha permanecem preenchidos.</p>
           </div>
           <div className={quickStyles.links}>
-            <button type="button" onClick={() => setActiveTab("consultas")}>
+            <button type="button" onClick={() => goToField("consultas","clinical-form-card")}>
               <CalendarDays size={16}/> Nova consulta
             </button>
-            <button type="button" onClick={() => setActiveTab("exames")}>
+            <button type="button" onClick={() => goToField("exames","clinical-form-card")}>
               <FileHeart size={16}/> Conferir exame
             </button>
-            <button type="button" onClick={() => setActiveTab("vacinas")}>
+            <button type="button" onClick={() => goToField("vacinas","clinical-form-card")}>
               <Syringe size={16}/> Registrar vacina
             </button>
             <Link href={"/dashboard/resumo-gestante?gestante=" + encodeURIComponent(record.id)}>
@@ -834,8 +863,12 @@ export function ClinicalForm({
                 {item.haRegistroRelacionado ? "Registro relacionado: conferir" : "Sem registro suficiente"}
               </span>
               <p>{item.orientacao}</p>
-              <button type="button" onClick={() => setActiveTab(item.area)}>
-                {item.haRegistroRelacionado ? "Conferir na ficha" : "Completar na ficha"}
+              <button type="button" className={c3styles.goto} onClick={()=>{
+                const target=c3Destination(item.codigo);
+                if(target)goToField(target.area,target.id,target.trimester);
+                else goToField(item.area,"clinical-form-card");
+              }}>
+                {item.haRegistroRelacionado ? "Conferir na ficha" : "Completar na ficha"} <span aria-hidden="true">→</span>
               </button>
             </div>
           ))}
@@ -905,7 +938,7 @@ export function ClinicalForm({
             ) : (
               <ul>
                 {pendingExams.map((item) => (
-                  <li key={`${item.codigo}:${item.trimestre}`}><button type="button" onClick={() => { setActiveTab("exames"); setExamTrimester(item.trimestre); setPendingTarget(`pend-exame-${item.codigo}-${item.trimestre}`); }}>{item.nome} · {item.trimestre}º trimestre →</button></li>
+                  <li key={`${item.codigo}:${item.trimestre}`}><button type="button" onClick={() => { setJump(null); setActiveTab("exames"); setExamTrimester(item.trimestre); setPendingTarget(`pend-exame-${item.codigo}-${item.trimestre}`); }}>{item.nome} · {item.trimestre}º trimestre →</button></li>
                 ))}
               </ul>
             )}
@@ -918,7 +951,7 @@ export function ClinicalForm({
             ) : (
               <ul>
                 {pendingVaccines.map((item) => (
-                  <li key={item.codigo}><button type="button" onClick={() => { setActiveTab("vacinas"); setPendingTarget(`pend-vacina-${item.codigo}`); }}>{item.nome} →</button></li>
+                  <li key={item.codigo}><button type="button" onClick={() => { setJump(null); setActiveTab("vacinas"); setPendingTarget(`pend-vacina-${item.codigo}`); }}>{item.nome} →</button></li>
                 ))}
               </ul>
             )}
@@ -941,7 +974,7 @@ export function ClinicalForm({
             type="button"
             key={id}
             className={activeTab === id ? styles.activeTab : ""}
-            onClick={() => setActiveTab(id)}
+            onClick={() => {setJump(null);setPendingTarget(null);setActiveTab(id);}}
           >
             <Icon size={17} />
             {label}
@@ -956,7 +989,7 @@ export function ClinicalForm({
         ))}
       </nav>
 
-      <div className={styles.formCard}>
+      <div className={styles.formCard} id="clinical-form-card" tabIndex={-1}>
         {activeTab === "identificacao" && (
           <section>
             <div className={styles.sectionHeading}>
@@ -1728,7 +1761,7 @@ export function ClinicalForm({
               </summary>
 
               <div className={styles.fieldGrid}>
-                <Field label="Consultas de pré-natal">
+                <Field label="Consultas de pré-natal" targetId="c3-consultas-prenatal">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1743,7 +1776,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Consultas até 12 semanas">
+                <Field label="Consultas até 12 semanas" targetId="c3-consultas-ate12">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1774,7 +1807,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Atendimentos odontológicos">
+                <Field label="Atendimentos odontológicos" targetId="c3-odontologia">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1804,7 +1837,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Medições de pressão">
+                <Field label="Medições de pressão" targetId="c3-medicoes-pressao">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1819,7 +1852,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Medições de peso e altura">
+                <Field label="Medições de peso e altura" targetId="c3-medicoes-peso-altura">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1834,7 +1867,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Visitas no pré-natal">
+                <Field label="Visitas no pré-natal" targetId="c3-visitas-prenatal">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1849,7 +1882,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Visitas no puerpério">
+                <Field label="Visitas no puerpério" targetId="c3-visitas-puerperio">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1864,7 +1897,7 @@ export function ClinicalForm({
                   />
                 </Field>
 
-                <Field label="Atendimentos no puerpério">
+                <Field label="Atendimentos no puerpério" targetId="c3-consultas-puerperio">
                   <NumberInput
                     value={
                       record.acompanhamento
@@ -1961,7 +1994,7 @@ export function ClinicalForm({
 
         {activeTab === "exames" && (
           <section>
-            <div className={styles.sectionHeading}>
+            <div className={styles.sectionHeading} id="c3-exames" tabIndex={-1}>
               <div>
                 <FileHeart size={21} />
                 <span>

@@ -912,3 +912,8 @@
 .actionBar{flex-wrap:wrap}.actionBar>span{min-width:120px}.actionBar button{min-height:44px}
 @media(max-width:900px){.actionBar>span{flex-basis:100%;order:-1;text-align:left}.actionBar .saveButton{flex:1}}
 @media(max-width:620px){.actionBar>span{order:-1}.actionBar button{width:100%}}
+
+/* Real destination of C3 and quick-record shortcuts. */
+.formCard[id],.field[id],.sectionHeading[id]{scroll-margin-top:112px;scroll-margin-bottom:100px}
+.field[data-c3-arrival="true"],.sectionHeading[data-c3-arrival="true"],.examItem[data-c3-arrival="true"],.formCard[data-c3-arrival="true"]{outline:2px solid #8c6ad8;outline-offset:4px;border-radius:9px}
+.field[data-c3-arrival="true"]{background:#f5f0ff}
