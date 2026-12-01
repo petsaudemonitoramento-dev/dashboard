@@ -1,4 +1,5 @@
 import { isUuid } from "@/lib/security/request";
+import { parseCivilDate, validRecordedDate } from "./civil-date.ts";
 
 type JsonValue =
   | string
@@ -10,7 +11,6 @@ type JsonValue =
 
 type JsonObject = { [key: string]: JsonValue };
 
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function objectValue(value: unknown): JsonObject {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -52,10 +52,13 @@ function nullableNumber(
   return number;
 }
 
-function dateValue(value: unknown): string {
-  const date = stringValue(value, 10);
-  if (date && !DATE_PATTERN.test(date)) {
-    throw new Error("Data inválida.");
+function dateValue(value: unknown, recorded = false): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value !== "string") throw new Error("Data inválida.");
+  const date = value.trim();
+  if (!date) return "";
+  if (!parseCivilDate(date) || (recorded && !validRecordedDate(date))) {
+    throw new Error(recorded ? "Data de evento realizado inválida ou futura." : "Data inválida.");
   }
   return date;
 }
@@ -110,7 +113,7 @@ export function sanitizeClinicalPayload(
     microareaId,
     identificacao: {
       nome: stringValue(identificacao.nome, 160, false),
-      dataNascimento: dateValue(identificacao.dataNascimento),
+      dataNascimento: dateValue(identificacao.dataNascimento, true),
       cpf: stringValue(identificacao.cpf, 20),
       cns: stringValue(identificacao.cns, 24),
       telefoneCelular: stringValue(
@@ -145,8 +148,8 @@ export function sanitizeClinicalPayload(
     },
     gestacao: {
       situacao,
-      inicioPreNatal: dateValue(gestacao.inicioPreNatal),
-      dum: dateValue(gestacao.dum),
+      inicioPreNatal: dateValue(gestacao.inicioPreNatal, true),
+      dum: dateValue(gestacao.dum, true),
       dpp: dateValue(gestacao.dpp),
       igSemanas: nullableNumber(gestacao.igSemanas, 0, 45),
       igDias: nullableNumber(gestacao.igDias, 0, 6),
@@ -161,7 +164,7 @@ export function sanitizeClinicalPayload(
         6
       ),
       dppEcografia: dateValue(gestacao.dppEcografia),
-      dataParto: dateValue(gestacao.dataParto),
+      dataParto: dateValue(gestacao.dataParto, true),
       tipoParto: stringValue(gestacao.tipoParto, 80),
       pesoKg: nullableNumber(gestacao.pesoKg, 20, 400),
       alturaCm: nullableNumber(gestacao.alturaCm, 50, 250),
@@ -170,10 +173,10 @@ export function sanitizeClinicalPayload(
         32
       ),
       dataUltimaPressao: dateValue(
-        gestacao.dataUltimaPressao
+        gestacao.dataUltimaPressao, true
       ),
       dataUltimoPesoAltura: dateValue(
-        gestacao.dataUltimoPesoAltura
+        gestacao.dataUltimoPesoAltura, true
       ),
       riscoGestacional: stringValue(
         gestacao.riscoGestacional,
@@ -192,7 +195,7 @@ export function sanitizeClinicalPayload(
         200
       ),
       ultimaConsultaPreNatal: dateValue(
-        acompanhamento.ultimaConsultaPreNatal
+        acompanhamento.ultimaConsultaPreNatal, true
       ),
       atendimentosOdontologicos: nullableNumber(
         acompanhamento.atendimentosOdontologicos,
@@ -230,7 +233,7 @@ export function sanitizeClinicalPayload(
         500
       ),
       ultimaConsultaPuerperio: dateValue(
-        acompanhamento.ultimaConsultaPuerperio
+        acompanhamento.ultimaConsultaPuerperio, true
       ),
       diasUltimoAtendimentoMedico: nullableNumber(
         acompanhamento.diasUltimoAtendimentoMedico,
@@ -270,7 +273,7 @@ export function sanitizeClinicalPayload(
         trimestre: trimestre ?? 1,
         status: stringValue(item.status, 40),
         dataSolicitacao: dateValue(item.dataSolicitacao),
-        dataRealizacao: dateValue(item.dataRealizacao),
+        dataRealizacao: dateValue(item.dataRealizacao, true),
         resultado: stringValue(item.resultado, 1000),
         observacao: stringValue(item.observacao, 1000),
       };
@@ -284,7 +287,7 @@ export function sanitizeClinicalPayload(
       if(vaccineKeys.has(key))throw new Error("Dose duplicada.");
       vaccineKeys.add(key);
       if(!["nao_informado","pendente","agendada","realizada","nao_se_aplica"].includes(status))throw new Error("Situação vacinal inválida.");
-      const application=dateValue(item.dataAplicacao);
+      const application=dateValue(item.dataAplicacao, status === "realizada");
       if(application){
         const n=Date.parse(application+"T00:00:00Z");
         if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,10)!==application)throw new Error("Data vacinal inválida.");
@@ -306,7 +309,7 @@ export function sanitizeClinicalPayload(
     }),
     alta: {
       ativa: alta.ativa === true,
-      data: dateValue(alta.data),
+      data: dateValue(alta.data, true),
       motivo: stringValue(alta.motivo, 160),
       situacaoFinal: stringValue(alta.situacaoFinal, 240),
       observacao: stringValue(alta.observacao, 1000),
@@ -361,9 +364,9 @@ export function sanitizeRiskPayload(
               false
             ),
             dataNascimento: dateValue(
-              cadastroMinimoRaw.dataNascimento
+              cadastroMinimoRaw.dataNascimento, true
             ),
-            dum: dateValue(cadastroMinimoRaw.dum),
+            dum: dateValue(cadastroMinimoRaw.dum, true),
             igSemanas: nullableNumber(
               cadastroMinimoRaw.igSemanas,
               0,
