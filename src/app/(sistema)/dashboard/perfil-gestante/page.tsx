@@ -10,6 +10,7 @@ import { pendingItems, weeksFromDum, assessVaccine, vaccineStateLabel, alteredEx
 import { vaccineDoseLabel, vaccineKey } from "@/lib/vaccine-records";
 import { workspaceToday } from "@/lib/workspace-date";
 import { gestationalProgress } from "@/lib/gestational-progress";
+import { recordedRisk } from "@/lib/recorded-risk";
 import styles from "./profile.module.css";
 export const dynamic="force-dynamic";
 export const revalidate=0;
@@ -39,6 +40,7 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
  const weeks=weeksFromDum(g.dum,today,g.igSemanas??g.igEcografiaSemanas);
  const active=!r.alta.ativa&&g.situacao==="gestacao_em_curso"&&!g.dataParto;
  const progress=gestationalProgress(g,today,active);
+ const risk=recordedRisk(g.riscoGestacional);
  const base="/dashboard/perfil-gestante?gestante="+encodeURIComponent(id);
  const edit=(section:string,code?:string,t?:number)=>"/dashboard/cadastro-clinico?gestante="+encodeURIComponent(id)+"&origem=perfil&aba="+section+(code?"&alvo="+encodeURIComponent(code):"")+(t?"&trimestre="+t:"");
  const editTab=["identificacao","gestacao","consultas","exames","vacinas","alta"].includes(tab)?tab:"gestacao";
@@ -53,6 +55,11 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
      <div className={styles.identity}><div className={styles.avatar}><UserRound size={25}/></div><div><p>GESTÁRIO APS · PERFIL INDIVIDUAL</p><h1>{i.nome||r.codigo||"Gestante"}</h1><small>{r.ubsNome} · Microárea {val(r.microareaCodigo)} · {status}</small></div></div>
      <div className={styles.actions}><Link className={styles.secondary} href={"/dashboard/resumo-gestante?gestante="+encodeURIComponent(id)} prefetch={false}>Resumo para atendimento</Link><Link className={styles.primary} href={edit(editTab)} prefetch={false}><FilePenLine size={17}/> Atualizar ficha</Link></div>
    </header>
+   <section className={styles.riskHighlight} data-risk={risk.tone} aria-label="Classificação de risco registrada">
+     <div className={styles.riskMark}><HeartPulse size={23} aria-hidden="true"/></div>
+     <div className={styles.riskCopy}><span>Classificação de risco gestacional</span><strong>{risk.label}</strong><small>Classificação registrada na ficha</small></div>
+     <Link className={styles.riskAction} href={"/dashboard/classificacao-risco?gestante="+encodeURIComponent(id)} prefetch={false}>Conferir classificação <span aria-hidden="true">→</span></Link>
+   </section>
    <section className={styles.progressPanel} aria-label="Evolução da gestação">
      <div className={styles.progressHeading}><Baby size={19}/><h2>Evolução da gestação</h2></div>
      <div className={styles.progressMetrics}>
@@ -68,7 +75,6 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
      {!active&&<p className={styles.progressNote}>Régua de evolução disponível apenas durante o acompanhamento pré-natal ativo.</p>}
    </section>
    <div className={`${styles.metrics} ${styles.progressContext}`}>
-    <div><HeartPulse size={19}/><span>Risco registrado</span><strong>{val(g.riscoGestacional)}</strong></div>
     <div><ClipboardList size={19}/><span>Consultas pré-natais</span><strong>{val(a.atendimentosPreNatal)}</strong></div>
    </div>
    <nav className={styles.tabs} aria-label="Seções do perfil">{tabs.map(([key,label])=><Link key={key} aria-current={tab===key?"page":undefined} className={tab===key?styles.selected:undefined} href={base+"&aba="+key} prefetch={false}>{label}</Link>)}</nav>
@@ -83,7 +89,6 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
      {(!exams||!vaccines||weeks===null)?<p>Não foi possível calcular as pendências por fase.</p>:!active?<p>Acompanhamento pré-natal encerrado ou puerpério.</p>:<>
      {exams.length+vaccines.length===0?<p>Nenhum item sugerido por esta regra.</p>:<ul className={styles.rows}>{exams.map(e=><li key={e.codigo+":"+e.trimestre}><span>{e.nome} · {e.trimestre}º trimestre</span><Link href={edit("exames",e.codigo,e.trimestre)} prefetch={false}>Conferir</Link></li>)}{vaccines.map(v=><li key={v.codigo}><span>{v.nome}</span><Link href={edit("vacinas",v.codigo)} prefetch={false}>Conferir</Link></li>)}</ul>}
      </>}
-     <Link className={styles.secondary} href={"/dashboard/classificacao-risco?gestante="+encodeURIComponent(id)} prefetch={false}>Classificação de risco</Link>
    </>}
    {tab==="identificacao"&&<><h2>Identificação e território</h2><Fields items={[["Nome",i.nome],["Nascimento",date(i.dataNascimento)],["Código",r.codigo],["UBS",r.ubsNome],["Microárea",r.microareaCodigo],["CPF",i.cpf],["CNS",i.cns],["Celular",i.telefoneCelular],["Telefone residencial",i.telefoneResidencial],["Telefone de contato",i.telefoneContato],["Rua",i.rua],["Número",i.numero],["Complemento",i.complemento],["Bairro",i.bairro],["Município",i.municipio],["UF",i.uf],["CEP",i.cep],["Sexo",i.sexo],["Identidade de gênero",i.identidadeGenero],["Raça/cor",i.racaCor],["Bolsa Família",i.bolsaFamilia===null?null:i.bolsaFamilia?"Sim":"Não"],["Vigência do benefício",date(i.vigenciaBolsaFamilia)]]}/></>}
    {tab==="gestacao"&&<><h2>Dados gestacionais</h2><Fields items={[["Situação",status],["DUM",date(g.dum)],["Início do pré-natal",date(g.inicioPreNatal)],["DPP",date(g.dpp)],["IG informada",g.igSemanas===null?null:g.igSemanas+"s "+(g.igDias??0)+"d"],["IG pela ecografia",g.igEcografiaSemanas===null?null:g.igEcografiaSemanas+"s "+(g.igEcografiaDias??0)+"d"],["DPP pela ecografia",date(g.dppEcografia)],["Peso (kg)",g.pesoKg],["Altura (cm)",g.alturaCm],["Pressão arterial",g.pressaoArterial],["Data da PA",date(g.dataUltimaPressao)],["Data do peso e altura",date(g.dataUltimoPesoAltura)],["Risco registrado",g.riscoGestacional],["Data do parto",date(g.dataParto)],["Tipo de parto",g.tipoParto]]}/><Link href={"/dashboard/classificacao-risco?gestante="+encodeURIComponent(id)} prefetch={false}>Conferir classificação de risco</Link></>}

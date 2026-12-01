@@ -64,41 +64,16 @@ type Props = {
   canShowIdentity: boolean;
 };
 
-type RiskTone = "high" | "intermediate" | "habitual" | "neutral";
 type StatusFilter = "ativas" | "altas" | "todas";
 type Organization = "atendimento" | "mes" | "todas";
 import { consultationPeriod, periodLabel } from "@/lib/gestantes-period";
+import { recordedRisk } from "@/lib/recorded-risk";
 
 function normalize(value: string | null | undefined): string {
   return String(value ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-}
-
-function riskTone(value: string | null): RiskTone {
-  const normalized = normalize(value);
-
-  if (normalized.includes("alto")) {
-    return "high";
-  }
-
-  if (
-    normalized.includes("inter") ||
-    normalized.includes("medio") ||
-    normalized.includes("moder")
-  ) {
-    return "intermediate";
-  }
-
-  if (
-    normalized.includes("habit") ||
-    normalized.includes("baixo")
-  ) {
-    return "habitual";
-  }
-
-  return "neutral";
 }
 
 function formatDate(value: string | null): string {
@@ -119,8 +94,7 @@ function ActiveCard({
   presentationMode: boolean;
   onMoveToTrash: (gestante: GestanteCardData) => void;
 }) {
-  const tone = riskTone(gestante.risco);
-  const riskLabel = { high: "Alto risco", intermediate: "Risco intermediário", habitual: "Risco habitual", neutral: "Risco não informado" }[tone];
+  const {tone,label:riskLabel}=recordedRisk(gestante.risco);
   const ig = gestante.igSemanas === null
     ? "Não informada"
     : `${gestante.igSemanas}s${gestante.igDias===null?"":` ${gestante.igDias}d`}`;
@@ -143,7 +117,7 @@ function ActiveCard({
       </header>
       <div className={styles.compactBody}>
         <div className={styles.compactMeta}>
-          <span className={`${styles.riskBadge} ${styles[`badge_${tone}`]}`}>{riskLabel}</span>
+          <span className={`${styles.riskBadge} ${styles[`badge_${tone}`]}`}><HeartPulse size={15} aria-hidden="true"/>{riskLabel}</span>
           {!presentationMode&&<small>{gestante.codigo}</small>}
         </div>
         <dl className={styles.compactMetrics}>
@@ -245,7 +219,7 @@ export function GestantesGrid({
 
       const matchesRisk =
         currentRisk === "todos" ||
-        riskTone(gestante.risco) === currentRisk;
+        recordedRisk(gestante.risco).tone === currentRisk;
 
       const matchesMicroarea =
         currentMicroarea === "todas" ||
