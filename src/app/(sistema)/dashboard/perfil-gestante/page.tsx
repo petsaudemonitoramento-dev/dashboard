@@ -34,7 +34,9 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
  const r=data as ClinicalRecord;
  // The clinical observation formerly shown on the list remains accessible only
  // after the same owner-checked RPC, with row-level security and no caching.
- const observationResult=tab==="visao-geral"?await supabase.from("pec_gestantes").select("observacao").eq("id",id).eq("profissional_responsavel_id",user.id).maybeSingle():null;
+ const observationResult=tab==="visao-geral"?await supabase.from("pec_gestantes").select("cenario_acentuado:dados_extras->>Cenário clínico de teste,cenario:dados_extras->>Cenario clinico de teste,observacoes:dados_extras->>Observações,observacao:dados_extras->>Observacao").eq("id",id).eq("profissional_responsavel_id",user.id).maybeSingle():null;
+ const extraObservation=observationResult?.data as Record<string,string|null>|null|undefined;
+ const observation=extraObservation?["cenario_acentuado","cenario","observacoes","observacao"].map(key=>extraObservation[key]).find(v=>typeof v==="string"&&v.trim()!==""):null;
  const g=r.gestacao,a=r.acompanhamento,i=r.identificacao;
  const today=workspaceToday();
  const weeks=weeksFromDum(g.dum,today,g.igSemanas??g.igEcografiaSemanas);
@@ -81,7 +83,7 @@ export default async function PatientProfile({searchParams}:{searchParams:Promis
    {tab==="visao-geral"&&<>
      <h2>Acompanhamento atual</h2>
      <Fields items={[["Última consulta pré-natal",date(a.ultimaConsultaPreNatal)],["Pressão arterial",g.pressaoArterial],["Peso (kg)",g.pesoKg],["Altura (cm)",g.alturaCm],["Visitas no pré-natal",a.visitasPreNatal],["Atendimentos odontológicos",a.atendimentosOdontologicos]]}/>
-     {observationResult?.data?.observacao&&<><h2>Observação clínica registrada</h2><p className={styles.help}>{observationResult.data.observacao}</p></>}
+     {observation&&<><h2>Observação clínica registrada</h2><p className={styles.help}>{observation}</p></>}
      {observationResult?.error&&<p className={styles.help}>Não foi possível consultar a observação clínica neste momento.</p>}
      <h2>Itens para conferência</h2>
      <p className={styles.help}>São alertas documentais, não prescrições nem comprovação oficial do C3. Não informado não significa não realizado.</p>
