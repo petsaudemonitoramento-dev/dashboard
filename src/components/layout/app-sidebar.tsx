@@ -12,6 +12,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { APP_CONFIG } from "@/config/app";
+import { DailyQuote } from "./daily-quote";
 
 type SidebarProfile = string;
 
@@ -92,7 +93,7 @@ export function AppSidebar({
         </nav>
       </div>
 
-      <div className="ga-quote"><span aria-hidden="true">☀️</span><div><b>Frase do dia</b><p>“Cada cuidado hoje constrói um amanhã mais seguro.”</p></div></div>
+      <DailyQuote/>
       <footer className="sidebar-footer">
         <span>Versão {APP_CONFIG.version}</span>
         <span>Desenvolvido por {APP_CONFIG.developer}</span>
