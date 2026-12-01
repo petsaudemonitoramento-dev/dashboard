@@ -20,6 +20,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/gestario-perfil-vacinacao-v4-20261130
   workflow_dispatch:
 
 permissions:

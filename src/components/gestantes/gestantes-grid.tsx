@@ -65,9 +65,10 @@ type Props = {
 };
 
 type RiskTone = "high" | "intermediate" | "habitual" | "neutral";
-type StatusFilter = "ativas" | "altas" | "todas";
+type StatusFilter = "ativas" | "altas" | "revisao" | "todas";
 type Organization = "atendimento" | "mes" | "todas";
 import { consultationPeriod, periodLabel } from "@/lib/gestantes-period";
+import { historicalDppNeedsReview } from "@/lib/validation/civil-date";
 
 function normalize(value: string | null | undefined): string {
   return String(value ?? "")
@@ -125,6 +126,7 @@ function ActiveCard({
     ? "Não informada"
     : `${gestante.igSemanas}s${gestante.igDias===null?"":` ${gestante.igDias}d`}`;
   const profileHref = `/dashboard/perfil-gestante?gestante=${encodeURIComponent(gestante.id)}`;
+  const needsHistoricalReview = historicalDppNeedsReview(gestante.dpp);
   const pendingLabel = gestante.pendencias === null
     ? "Pendências não calculadas"
     : gestante.pendencias === 0
@@ -150,6 +152,7 @@ function ActiveCard({
           <div><dt>Idade gestacional</dt><dd>{ig}</dd></div>
           <div><dt>DPP</dt><dd>{formatDate(gestante.dpp)}</dd></div>
         </dl>
+        {needsHistoricalReview && <p role="note">DPP há mais de 2 anos. Revise a situação do acompanhamento; não foi registrada alta automaticamente.</p>}
         {presentationMode?<div className={styles.compactPending}><ClipboardList size={17}/><span>{pendingLabel}</span></div>:<Link className={`${styles.compactPending} ${gestante.pendencias===0?styles.pendingNeutral:""}`} href={profileHref} prefetch={false} aria-label={`${pendingLabel} de ${gestante.nomeVisual}. Abrir perfil.`}><ClipboardList size={17}/><span>{pendingLabel}</span><ArrowRight size={15}/></Link>}
         {!presentationMode&&gestante.agendaConsultada&&gestante.proximoAtendimento&&<div className={styles.compactVisit}><CalendarDays size={16}/><span>Próxima consulta: <strong>{formatDate(gestante.proximoAtendimento)}</strong></span></div>}
       </div>
@@ -219,6 +222,7 @@ export function GestantesGrid({
   const [currentMicroarea, setCurrentMicroarea] = useState("todas");
   const [statusFilter, setStatusFilter] =
     useState<StatusFilter>("ativas");
+  const historicalReviewIds = useMemo(() => new Set(gestantes.filter(g => !g.altaAtiva && historicalDppNeedsReview(g.dpp)).map(g => g.id)), [gestantes]);
   const [trashTarget, setTrashTarget] =
     useState<GestanteCardData | null>(null);
   const [trashError, setTrashError] = useState<string | null>(null);
@@ -255,7 +259,9 @@ export function GestantesGrid({
         statusFilter === "todas" ||
         (statusFilter === "altas"
           ? gestante.altaAtiva
-          : !gestante.altaAtiva);
+          : statusFilter === "revisao"
+            ? historicalReviewIds.has(gestante.id)
+            : !gestante.altaAtiva && !historicalReviewIds.has(gestante.id));
 
       const period=consultationPeriod(gestante.ultimaConsulta);
       const matchesPeriod=(year==="todos"|| (year==="sem-data"?!period:period?.startsWith(year+"-"))) && (month==="todos"||period?.slice(5,7)===month);
@@ -271,7 +277,7 @@ export function GestantesGrid({
     currentMicroarea,
     currentRisk,
     currentSearch,
-    statusFilter,
+    statusFilter, historicalReviewIds,
   ]);
 
   const pageSize=12;
@@ -381,7 +387,8 @@ export function GestantesGrid({
           >
             <option value="ativas">Gestantes ativas</option>
             <option value="altas">Com alta</option>
-            <option value="todas">Ativas e altas</option>
+            <option value="revisao">Revisar situação histórica</option>
+            <option value="todas">Todas as situações</option>
           </select>
 
           <select
@@ -472,6 +479,10 @@ export function GestantesGrid({
         </p>
       </div>
 
+      {historicalReviewIds.size > 0 && <div className={styles.privacyNotice}>
+        <CalendarDays size={19} />
+        <p><strong>{historicalReviewIds.size} ficha(s) com DPP há mais de 2 anos.</strong> Revise a situação antes de classificar como acompanhamento ativo. Nenhuma alta ou exclusão foi realizada. <button type="button" onClick={() => {setStatusFilter("revisao");setYear("todos");setMonth("todos");setCurrentSearch("");setCurrentRisk("todos");setCurrentMicroarea("todas");}}>Ver fichas para revisão</button></p>
+      </div>}
       <div
         className={styles.resultLine}
         role="status"
@@ -486,7 +497,7 @@ export function GestantesGrid({
       </div>
 
       {activeGestantes.length > 0 && groups.map(([period,items])=>(
-        <section key={period} className={styles.periodGroup} aria-label={period==="todas"?"Gestantes ativas":periodLabel(period)}>
+        <section key={period} className={styles.periodGroup} aria-label={period==="todas"?(statusFilter==="revisao"?"Fichas para revisão": "Fichas sem alta"):periodLabel(period)}>
           {organization==="mes"&&<h2 className={styles.periodTitle}>{periodLabel(period)} <small>{items.length} ficha{items.length===1?"":"s"}</small></h2>}
           <div className={styles.grid}>{items.map(gestante=><ActiveCard gestante={gestante} onMoveToTrash={setTrashTarget} presentationMode={presentationMode} key={gestante.id}/>)}</div>
         </section>
