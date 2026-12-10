@@ -425,16 +425,19 @@ export function ClinicalForm({
   initialTab = "identificacao",
   openPendencies = false,
   onDemoSave,
+  returnToProfile = false,
 }: {
   data: ClinicalPageData;
   initialTab?: TabId;
   openPendencies?: boolean;
   onDemoSave?: (record: ClinicalRecord) => void;
+  returnToProfile?: boolean;
 }) {
   const router = useRouter();
   const [record, setRecord] = useState<ClinicalRecord>(
     () => normalizeRecord(data)
   );
+  const backHref = returnToProfile && data.record.id ? `/dashboard/perfil-gestante?gestante=${encodeURIComponent(data.record.id)}` : "/dashboard/gestantes";
   const c3Coverage = useMemo(() => evaluateC3Coverage(record), [record]);
   const [activeTab, setActiveTab] =
     useState<TabId>(initialTab);
@@ -732,7 +735,7 @@ export function ClinicalForm({
       });
 
       setTimeout(() => {
-        router.push("/dashboard/gestantes");
+        router.push(backHref);
         router.refresh();
       }, 650);
     } catch (error) {
@@ -2476,10 +2479,10 @@ export function ClinicalForm({
 
       <footer className={styles.actionBar}>
         <Link
-          href="/dashboard/gestantes"
+          href={backHref}
           className={styles.cancelButton}
         >
-          Voltar para gestantes
+          {returnToProfile ? "Voltar ao perfil" : "Voltar para gestantes"}
         </Link>
 
         <span>
