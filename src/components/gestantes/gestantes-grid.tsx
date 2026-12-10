@@ -280,9 +280,9 @@ function ActiveCard({
           <span className={styles.pendingBadge}>Pendências não calculadas. Confira a ficha.</span>
         ) : (
           presentationMode ? <div className={styles.pendingBadge}><HeartPulse size={15}/>{gestante.pendencias} pendência(s) sugerida(s)</div> :
-          <Link className={styles.pendingBadge} href={`/dashboard/gestantes?editar=${encodeURIComponent(gestante.id)}&aba=pendencias`} prefetch={false} aria-label={`Conferir ${gestante.pendencias} pendências de ${gestante.nomeVisual}`}>
+          <a className={styles.pendingBadge} href={`/dashboard/cadastro-clinico?gestante=${encodeURIComponent(gestante.id)}&aba=pendencias`} aria-label={`Conferir ${gestante.pendencias} pendências de ${gestante.nomeVisual}`}>
             <HeartPulse size={15}/><span>{gestante.pendencias} pendência{gestante.pendencias === 1 ? "" : "s"} sugerida{gestante.pendencias === 1 ? "" : "s"} · Conferir →</span>
-          </Link>
+          </a>
         )}
 
         <details className={styles.checkDetails}>
@@ -294,7 +294,7 @@ function ActiveCard({
             {Object.entries(gestante.exames).filter(([k,v])=>gestante.igSemanas!==null&&(!k.endsWith("Terceiro")||gestante.igSemanas>=28)&&(!v||v==="-"||normalize(v)==="nao informado")).map(([k])=><li key={k}>{({hivPrimeiro:"HIV — 1º trimestre",sifilisPrimeiro:"Sífilis — 1º trimestre",hepatiteB:"Hepatite B",hepatiteC:"Hepatite C",hivTerceiro:"HIV — 3º trimestre",sifilisTerceiro:"Sífilis — 3º trimestre"} as Record<string,string>)[k]}: sem registro neste campo.</li>)}
           </ul>
           <small>Informações ausentes não significam procedimento não realizado ou indicação clínica. Confira a ficha completa.</small>
-          {!presentationMode&&<Link href={`/dashboard/gestantes?editar=${encodeURIComponent(gestante.id)}&aba=pendencias`} prefetch={false}>Conferir exames e pendências →</Link>}
+          {!presentationMode&&<a href={`/dashboard/cadastro-clinico?gestante=${encodeURIComponent(gestante.id)}&aba=pendencias`}>Conferir exames e pendências →</a>}
         </details>
         <section className={styles.section}>
           <h3>
@@ -404,24 +404,23 @@ function ActiveCard({
 
         {!presentationMode && (
           <div className={styles.cardActions}>
-            <Link
-              href={`/dashboard/gestantes?editar=${encodeURIComponent(gestante.id)}`}
-              prefetch={false}
+            {/* Rotas clínicas completas: independem da troca de query e da abertura do drawer no cliente. */}
+            <a
+              href={`/dashboard/cadastro-clinico?gestante=${encodeURIComponent(gestante.id)}`}
               className={styles.primaryAction}
               aria-label={`Atualizar ficha de ${gestante.nomeVisual}`}
             >
               <FilePenLine size={15} />
               Atualizar
-            </Link>
-            <Link
-              href={`/dashboard/gestantes?risco=${encodeURIComponent(gestante.id)}`}
-              prefetch={false}
+            </a>
+            <a
+              href={`/dashboard/classificacao-risco?gestante=${encodeURIComponent(gestante.id)}`}
               className={styles.secondaryAction}
               aria-label={`Classificar risco de ${gestante.nomeVisual}`}
             >
               <HeartPulse size={15} />
               Risco
-            </Link>
+            </a>
           </div>
         )}
       </footer>
