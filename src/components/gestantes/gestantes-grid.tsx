@@ -1,19 +1,17 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import {
-  Activity,
   CalendarDays,
+  LoaderCircle,
+  ArrowRight,
+  ClipboardList,
   Eye,
   EyeOff,
-  FilePenLine,
   HeartPulse,
-  MapPin,
   Plus,
   Search,
   ShieldCheck,
-  Stethoscope,
-  Syringe,
   Trash2,
   X,
   UserRound,
@@ -33,17 +31,17 @@ export type GestanteCardData = {
   igSemanas: number | null;
   igDias: number | null;
   dpp: string | null;
-  consultas: number | null;
-  consultasAte12Semanas: number | null;
+  consultas?: number | null;
+  consultasAte12Semanas?: number | null;
   ultimaConsulta: string | null;
-  atendimentosOdontologicos: number | null;
-  dtpa: string | null;
-  pressaoArterial: string | null;
-  pesoKg: number | null;
-  alturaCm: number | null;
-  visitasPreNatal: number | null;
-  diasUltimaVisita: number | null;
-  exames: {
+  atendimentosOdontologicos?: number | null;
+  dtpa?: string | null;
+  pressaoArterial?: string | null;
+  pesoKg?: number | null;
+  alturaCm?: number | null;
+  visitasPreNatal?: number | null;
+  diasUltimaVisita?: number | null;
+  exames?: {
     hivPrimeiro: string | null;
     sifilisPrimeiro: string | null;
     hepatiteBPrimeiro: string | null;
@@ -51,12 +49,12 @@ export type GestanteCardData = {
     hivTerceiro: string | null;
     sifilisTerceiro: string | null;
   };
-  observacao: string | null;
+  observacao?: string | null;
   altaAtiva: boolean;
   altaData: string | null;
   altaMotivo: string | null;
   pendencias: number | null;
-  atualizadoEm: string;
+  atualizadoEm?: string;
   proximoAtendimento?: string | null;
   agendaConsultada?: boolean;
 };
@@ -109,102 +107,13 @@ function formatDate(value: string | null): string {
     return "Não informado";
   }
 
-  return new Intl.DateTimeFormat("pt-BR").format(
-    new Date(`${value}T12:00:00`)
-  );
+  const date=new Date(`${value}T12:00:00`);
+  return Number.isNaN(date.getTime())?"Não informado":new Intl.DateTimeFormat("pt-BR").format(date);
 }
 
-function formatDateTime(value: string): string {
-  const parsed = new Date(value);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return "Data não informada";
-  }
-
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(parsed);
-}
-
-function displayValue(
-  value: string | number | null | undefined,
-  suffix = ""
-): string {
-  if (value === null || value === undefined || value === "") {
-    return "Não informado";
-  }
-
-  return `${value}${suffix}`;
-}
-
-function examStatus(value: string | null): {
-  label: string;
-  tone: "done" | "pending" | "neutral";
-} {
-  const normalized = normalize(value);
-
-  if (
-    normalized.includes("realizado") ||
-    normalized.includes("tratado") ||
-    normalized === "realizado"
-  ) {
-    return { label: value ?? "Realizado", tone: "done" };
-  }
-
-  if (
-    normalized.includes("pendente") ||
-    normalized.includes("reagente") ||
-    normalized.includes("alterado")
-  ) {
-    return { label: value ?? "Acompanhar", tone: "pending" };
-  }
-
-  if (
-    normalized.includes("nao se aplica") ||
-    normalized.includes("nao_se_aplica")
-  ) {
-    return { label: "Não se aplica", tone: "neutral" };
-  }
-
-  return {
-    label: value && value !== "-" ? value : "Não informado",
-    tone: "neutral",
-  };
-}
-
-function DetailRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className={styles.detailRow}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
-function ExamRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string | null;
-}) {
-  const status = examStatus(value);
-
-  return (
-    <div className={styles.examRow}>
-      <span>{label}</span>
-      <strong className={styles[`exam_${status.tone}`]}>
-        {status.label}
-      </strong>
-    </div>
-  );
+function NewPatientLabel(){
+  const {pending}=useLinkStatus();
+  return <span className={styles.newPatientLabel} data-pending={pending?"true":undefined} aria-live="polite">{pending?<><LoaderCircle size={17} className={styles.newPatientSpin} aria-hidden="true"/>Abrindo cadastro…</>:<><Plus size={17} aria-hidden="true"/>Nova gestante</>}</span>;
 }
 
 function ActiveCard({
@@ -218,213 +127,39 @@ function ActiveCard({
 }) {
   const tone = riskTone(gestante.risco);
   const riskLabel = { high: "Alto risco", intermediate: "Risco intermediário", habitual: "Risco habitual", neutral: "Risco não informado" }[tone];
-  const ig =
-    gestante.igSemanas === null
-      ? "Não informada"
-      : `${gestante.igSemanas}s ${gestante.igDias ?? 0}d`;
-
+  const ig = gestante.igSemanas === null
+    ? "Não informada"
+    : `${gestante.igSemanas}s${gestante.igDias===null?"":` ${gestante.igDias}d`}`;
+  const profileHref = `/dashboard/perfil-gestante?gestante=${encodeURIComponent(gestante.id)}`;
+  const pendingLabel = gestante.pendencias === null
+    ? "Pendências não calculadas"
+    : gestante.pendencias === 0
+      ? "Nenhum item sugerido"
+      : `${gestante.pendencias} ${gestante.pendencias===1?"item":"itens"} para conferir`;
   return (
-    <article className={`${styles.card} ${styles[`risk_${tone}`]}`}>
+    <article className={`${styles.card} ${styles.compactCard} ${styles[`risk_${tone}`]}`}>
       <div className={styles.riskLine} aria-hidden="true" />
-
       <header className={styles.cardHeader}>
-        <div className={styles.avatar}>
-          <UserRound size={22} />
-        </div>
-
+        <div className={styles.avatar}><UserRound size={22}/></div>
         <div className={styles.identity}>
-          <h2 title={gestante.nomeVisual}>{gestante.nomeVisual}</h2>
-          <span>{gestante.codigo}</span>
+          <h2>{presentationMode?gestante.nomeVisual:<a className={styles.profileName} href={profileHref}>{gestante.nomeVisual}</a>}</h2>
+          <span>{presentationMode?gestante.codigo:`${gestante.idadeAnos===null?"Idade não informada":gestante.idadeAnos+" anos"} · Microárea ${gestante.microarea??"não vinculada"}`}</span>
         </div>
-
-        <div className={styles.headerActions}>
-          <span className={`${styles.riskBadge} ${styles[`badge_${tone}`]}`}>
-            {riskLabel}
-          </span>
-
-          {!presentationMode && (
-            <button
-              aria-label={`Mover ${gestante.nomeVisual} para a lixeira`}
-              className={styles.trashIconButton}
-              onClick={() => onMoveToTrash(gestante)}
-              title="Mover para a lixeira"
-              type="button"
-            >
-              <Trash2 size={16} />
-            </button>
-          )}
-        </div>
+        {!presentationMode&&<button aria-label={`Mover ${gestante.nomeVisual} para a lixeira`} className={styles.trashIconButton} onClick={()=>onMoveToTrash(gestante)} title="Mover para a lixeira" type="button"><Trash2 size={16}/></button>}
       </header>
-
-      <div className={styles.cardScroll} tabIndex={0}>
-        <div className={styles.quickInfo}>
-          <div>
-            <MapPin size={17} />
-            <span>
-              <small>Microárea</small>
-              <strong>{gestante.microarea ?? "Não vinculada"}</strong>
-            </span>
-          </div>
-
-          <div>
-            <CalendarDays size={17} />
-            <span>
-              <small>Idade gestacional</small>
-              <strong>{ig}</strong>
-            </span>
-          </div>
+      <div className={styles.compactBody}>
+        <div className={styles.compactMeta}>
+          <span className={`${styles.riskBadge} ${styles[`badge_${tone}`]}`}>{riskLabel}</span>
+          {!presentationMode&&<small>{gestante.codigo}</small>}
         </div>
-
-        {gestante.agendaConsultada&&<div className={styles.nextVisit}><CalendarDays size={16}/><span>Próxima consulta: <strong>{gestante.proximoAtendimento?formatDate(gestante.proximoAtendimento):"Sem agendamento registrado"}</strong></span></div>}
-        {gestante.pendencias === null ? (
-          <span className={styles.pendingBadge}>Pendências não calculadas. Confira a ficha.</span>
-        ) : (
-          presentationMode ? <div className={styles.pendingBadge}><HeartPulse size={15}/>{gestante.pendencias} pendência(s) sugerida(s)</div> :
-          <Link className={styles.pendingBadge} href={`/dashboard/gestantes?editar=${encodeURIComponent(gestante.id)}&aba=pendencias`} prefetch={false} aria-label={`Conferir ${gestante.pendencias} pendências de ${gestante.nomeVisual}`}>
-            <HeartPulse size={15}/><span>{gestante.pendencias} pendência{gestante.pendencias === 1 ? "" : "s"} sugerida{gestante.pendencias === 1 ? "" : "s"} · Conferir →</span>
-          </Link>
-        )}
-
-        <details className={styles.checkDetails}>
-          <summary>Conferir informações da ficha</summary>
-          <ul>
-            {gestante.ultimaConsulta===null&&<li>Data da última consulta não informada.</li>}
-            {gestante.igSemanas===null&&<li>Idade gestacional não informada.</li>}
-            {gestante.dpp===null&&<li>DPP não informada.</li>}
-            {Object.entries(gestante.exames).filter(([k,v])=>gestante.igSemanas!==null&&(!k.endsWith("Terceiro")||gestante.igSemanas>=28)&&(!v||v==="-"||normalize(v)==="nao informado")).map(([k])=><li key={k}>{({hivPrimeiro:"HIV — 1º trimestre",sifilisPrimeiro:"Sífilis — 1º trimestre",hepatiteB:"Hepatite B",hepatiteC:"Hepatite C",hivTerceiro:"HIV — 3º trimestre",sifilisTerceiro:"Sífilis — 3º trimestre"} as Record<string,string>)[k]}: sem registro neste campo.</li>)}
-          </ul>
-          <small>Informações ausentes não significam procedimento não realizado ou indicação clínica. Confira a ficha completa.</small>
-          {!presentationMode&&<Link href={`/dashboard/gestantes?editar=${encodeURIComponent(gestante.id)}&aba=pendencias`} prefetch={false}>Conferir exames e pendências →</Link>}
-        </details>
-        <section className={styles.section}>
-          <h3>
-            <Activity size={16} />
-            Acompanhamento
-          </h3>
-          <dl>
-            <DetailRow
-              label="Idade"
-              value={displayValue(gestante.idadeAnos, " anos")}
-            />
-            <DetailRow label="DPP" value={formatDate(gestante.dpp)} />
-            <DetailRow
-              label="Consultas de pré-natal"
-              value={displayValue(gestante.consultas)}
-            />
-            <DetailRow
-              label="Consultas até 12 semanas"
-              value={displayValue(gestante.consultasAte12Semanas)}
-            />
-            <DetailRow
-              label="Última consulta"
-              value={formatDate(gestante.ultimaConsulta)}
-            />
-            <DetailRow
-              label="Visitas domiciliares"
-              value={displayValue(gestante.visitasPreNatal)}
-            />
-          </dl>
-        </section>
-
-        <section className={styles.section}>
-          <h3>
-            <Stethoscope size={16} />
-            Dados clínicos
-          </h3>
-          <dl>
-            <DetailRow
-              label="Pressão arterial"
-              value={displayValue(gestante.pressaoArterial)}
-            />
-            <DetailRow
-              label="Peso"
-              value={displayValue(gestante.pesoKg, " kg")}
-            />
-            <DetailRow
-              label="Altura"
-              value={displayValue(gestante.alturaCm, " cm")}
-            />
-            <DetailRow
-              label="Atendimentos odontológicos"
-              value={displayValue(gestante.atendimentosOdontologicos)}
-            />
-            <DetailRow
-              label="dTpa"
-              value={displayValue(gestante.dtpa)}
-            />
-          </dl>
-        </section>
-
-        <section className={styles.section}>
-          <h3>
-            <Syringe size={16} />
-            Exames
-          </h3>
-          <div className={styles.examList}>
-            <ExamRow
-              label="HIV — 1º trimestre"
-              value={gestante.exames.hivPrimeiro}
-            />
-            <ExamRow
-              label="Sífilis — 1º trimestre"
-              value={gestante.exames.sifilisPrimeiro}
-            />
-            <ExamRow
-              label="Hepatite B"
-              value={gestante.exames.hepatiteBPrimeiro}
-            />
-            <ExamRow
-              label="Hepatite C"
-              value={gestante.exames.hepatiteCPrimeiro}
-            />
-            <ExamRow
-              label="HIV — 3º trimestre"
-              value={gestante.exames.hivTerceiro}
-            />
-            <ExamRow
-              label="Sífilis — 3º trimestre"
-              value={gestante.exames.sifilisTerceiro}
-            />
-          </div>
-        </section>
-
-        {gestante.observacao && (
-          <section className={styles.observation}>
-            <strong>Observação clínica</strong>
-            <p>{gestante.observacao}</p>
-          </section>
-        )}
+        <dl className={styles.compactMetrics}>
+          <div><dt>Idade gestacional</dt><dd>{ig}</dd></div>
+          <div><dt>DPP</dt><dd>{formatDate(gestante.dpp)}</dd></div>
+        </dl>
+        {presentationMode?<div className={styles.compactPending}><ClipboardList size={17}/><span>{pendingLabel}</span></div>:<a className={`${styles.compactPending} ${gestante.pendencias===0?styles.pendingNeutral:""}`} href={profileHref} aria-label={`${pendingLabel} de ${gestante.nomeVisual}. Abrir perfil.`}><ClipboardList size={17}/><span>{pendingLabel}</span><ArrowRight size={15}/></a>}
+        {!presentationMode&&gestante.agendaConsultada&&gestante.proximoAtendimento&&<div className={styles.compactVisit}><CalendarDays size={16}/><span>Próxima consulta: <strong>{formatDate(gestante.proximoAtendimento)}</strong></span></div>}
       </div>
-
-      <footer className={styles.cardFooter}>
-        <div>
-          <span>{gestante.ubsNome}</span>
-          <small>Atualizado {formatDateTime(gestante.atualizadoEm)}</small>
-        </div>
-
-        {!presentationMode && (
-          <div className={styles.cardActions}>
-            <Link
-              href={`/dashboard/gestantes?editar=${encodeURIComponent(gestante.id)}`}
-              prefetch={false}
-              className={styles.primaryAction}
-              aria-label={`Atualizar ficha de ${gestante.nomeVisual}`}
-            >
-              <FilePenLine size={15} />
-              Atualizar
-            </Link>
-            <Link
-              href={`/dashboard/gestantes?risco=${encodeURIComponent(gestante.id)}`}
-              prefetch={false}
-              className={styles.secondaryAction}
-              aria-label={`Classificar risco de ${gestante.nomeVisual}`}
-            >
-              <HeartPulse size={15} />
-              Risco
-            </Link>
-          </div>
-        )}
-      </footer>
+      {!presentationMode&&<footer className={styles.compactFooter}><a href={profileHref} className={styles.primaryAction} aria-label={`Ver perfil de ${gestante.nomeVisual}`}>Ver perfil completo <ArrowRight size={17}/></a></footer>}
     </article>
   );
 }
@@ -460,11 +195,9 @@ function DischargedCard({
       </div>
 
       {!presentationMode && (
-        <Link
-          href={`/dashboard/cadastro-clinico?gestante=${gestante.id}`}
-        >
-          Ver histórico
-        </Link>
+        <a href={`/dashboard/perfil-gestante?gestante=${encodeURIComponent(gestante.id)}&aba=historico`}>
+          Ver perfil e histórico
+        </a>
       )}
     </article>
   );
@@ -696,10 +429,10 @@ export function GestantesGrid({
           {!presentationMode && (
             <Link
               href="/dashboard/cadastro-clinico"
+              prefetch={false}
               className={styles.newButton}
             >
-              <Plus size={17} />
-              Nova gestante
+              <NewPatientLabel/>
             </Link>
           )}
 
